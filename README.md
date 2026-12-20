@@ -79,7 +79,7 @@ The app uses Redis 8 for its four-layer cache. Without Redis it still runs, with
 docker compose up -d redis
 ```
 
-Cache settings (`REDIS_URL`, `SEMANTIC_CACHE_THRESHOLD`, TTLs) are listed in [docs/caching-architecture.md](docs/caching-architecture.md).
+Cache settings (`REDIS_URL`, `SEMANTIC_CACHE_THRESHOLD`, TTLs) are listed in [docs/architecture/low-level-architecture/caching.md](docs/architecture/low-level-architecture/caching.md).
 
 ---
 
@@ -114,6 +114,13 @@ python -m pytest tests
 
 ---
 
+## Architecture
+
+* [High-level architecture](docs/architecture/high-level-architecture/README.md): the seven AI system principles (RAG, fine-tuning, evals, observability, caching, feedback loops, guardrails), how each applies here, and what is done or still to do.
+* [Low-level architecture](docs/architecture/low-level-architecture/README.md): component designs and the system diagrams.
+
+---
+
 ## Technology Stack
 
 ### Backend
@@ -135,7 +142,7 @@ python -m pytest tests
 * Redis 8 (semantic, tool output and embedding caches)
 * Azure OpenAI prompt caching
 
-See [docs/caching-architecture.md](docs/caching-architecture.md) for the design, configuration and monitoring endpoint (`/api/cache/stats`).
+See [docs/architecture/low-level-architecture/caching.md](docs/architecture/low-level-architecture/caching.md) for the design, configuration and monitoring endpoint (`/api/cache/stats`).
 
 ### Deployment
 
