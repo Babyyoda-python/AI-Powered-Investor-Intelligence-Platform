@@ -11,6 +11,9 @@ from database.create_table import create_tables
 from vectorstore.create_index import create_index
 from routes.ingestion import router as ingestion_router
 from routes.chat import router as chat_router
+from routes.cache import router as cache_router
+from cache.redis_client import get_redis
+from cache.config import settings as cache_settings
 
 load_dotenv()
 
@@ -46,6 +49,12 @@ app.include_router(
     chat_router,
     prefix="/api",
     tags=["Chat"]
+)
+
+app.include_router(
+    cache_router,
+    prefix="/api",
+    tags=["Cache"]
 )
 
 app.mount(
@@ -89,8 +98,15 @@ def metrics():
 
 @app.get("/health")
 def health():
+    # Redis is optional: the app stays healthy without it, caching just
+    # switches off, so its state is reported but does not fail the check.
+    if not cache_settings.enabled:
+        cache_status = "disabled"
+    else:
+        cache_status = "connected" if get_redis() is not None else "unavailable"
     return {
-        "status": "healthy"
+        "status": "healthy",
+        "cache": cache_status
     }
 
 

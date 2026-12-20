@@ -307,6 +307,37 @@ Deliverables:
 
 ---
 
+## Phase 14: Four-Layer Caching
+
+Status: Completed
+
+Modules:
+
+```text
+cache/
+llm/embeddings.py
+k8s/redis.yaml
+```
+
+Objective:
+
+Cut Azure OpenAI and Azure AI Search cost and latency for repeated work.
+
+Layers:
+
+* Layer 1: Semantic cache for chat answers (Redis vector search)
+* Layer 2: Azure OpenAI prompt caching (cache-friendly prompt order)
+* Layer 3: Retrieval and KPI extraction result cache
+* Layer 4: Embedding cache (SHA-256 keyed vectors)
+
+Details:
+
+```text
+docs/caching-architecture.md
+```
+
+---
+
 ## Final Deliverable
 
 AI-Powered Investor Intelligence Platform
@@ -319,4 +350,5 @@ Capabilities:
 * Dashboard Analytics
 * Company Comparison
 * RAG-Based Financial Research
+* Four-Layer Redis Caching
 * Cloud-Native Deployment

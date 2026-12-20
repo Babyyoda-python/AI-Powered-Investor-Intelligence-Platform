@@ -4,6 +4,9 @@ from azure.core.credentials import AzureKeyCredential
 from azure.search.documents import SearchClient
 from types import SimpleNamespace
 
+from cache.config import settings as cache_settings
+from cache.tool_cache import tool_cache
+
 
 class AzureAISearchVectorStore:
     """Azure AI Search vector store."""
@@ -33,9 +36,13 @@ class AzureAISearchVectorStore:
         """
         documents = []
 
-        for chunk in chunks:
-            vector = embeddings.embed_query(chunk.page_content)
+        # One batched call; vectors already in the embedding cache (layer 4)
+        # are not sent to the API again.
+        vectors = embeddings.embed_documents(
+            [chunk.page_content for chunk in chunks]
+        )
 
+        for chunk, vector in zip(chunks, vectors):
             documents.append(
                 {
                     "id": str(uuid.uuid4()),
@@ -53,9 +60,47 @@ class AzureAISearchVectorStore:
 
         print(f"Uploaded {uploaded}/{len(documents)} chunks.")
 
+def _retrieval_ttl() -> int:
+    return cache_settings.retrieval_ttl_seconds
+
+
+@tool_cache("retrieval", ttl_seconds=_retrieval_ttl, ignore=("client",))
+def search_chunks(
+    client,
+    index_name: str,
+    query: str,
+    company: str | None,
+    year: int | None,
+    top_k: int
+) -> list[str]:
+    """Run an Azure AI Search query and return chunk texts.
+
+    Cached in Redis (layer 3), keyed on index, query, filters and top_k.
+    """
+    filter_expr = None
+    if company and year:
+        filter_expr = (
+            f"company eq '{company}' "
+            f"and year eq '{year}'"
+        )
+    results = (
+        client.search(
+            search_text=query,
+            top=top_k,
+            filter=filter_expr
+        )
+        if filter_expr
+        else client.search(
+            search_text=query,
+            top=top_k
+        )
+    )
+    return [result.get("content", "") for result in results]
+
+
 class Retriever:
     """Simple wrapper around Azure Search client for retrieving relevant chunks.
-    Mirrors the Retriever used in the RAG extractor.
+    Used by both the chat endpoint and the KPI extractor.
     """
     def __init__(self, client):
         self.client = client
@@ -70,26 +115,12 @@ class Retriever:
         """Retrieve relevant chunks from Azure AI Search.
         Returns a list of SimpleNamespace objects with `page_content`.
         """
-        filter_expr = None
-        if company and year:
-            filter_expr = (
-                f"company eq '{company}' "
-                f"and year eq '{year}'"
-            )
-        results = (
-            self.client.search(
-                search_text=query,
-                top=top_k,
-                filter=filter_expr
-            )
-            if filter_expr
-            else self.client.search(
-                search_text=query,
-                top=top_k
-            )
+        contents = search_chunks(
+            self.client,
+            index_name=getattr(self.client, "_index_name", ""),
+            query=query,
+            company=company,
+            year=year,
+            top_k=top_k
         )
-        documents = []
-        for result in results:
-            content = result.get("content", "")
-            documents.append(SimpleNamespace(page_content=content))
-        return documents
+        return [SimpleNamespace(page_content=content) for content in contents]

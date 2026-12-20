@@ -1,0 +1,9 @@
+# Local development: Redis 8 cache (with the vector search query engine).
+#   docker compose up -d redis
+# then run the app with REDIS_URL=redis://localhost:6379/0 (the default).
+services:
+  redis:
+    image: redis:8
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
+    ports:
+      - "6379:6379"

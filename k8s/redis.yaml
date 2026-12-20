@@ -1,0 +1,72 @@
+# Redis 8 cache for the four caching layers (semantic, tool, embedding,
+# stats). Redis 8 includes the query engine used for vector search by the
+# semantic cache. Data is disposable: no persistence, and only keys with a
+# TTL are evicted (volatile-lru), so the data-version counter is never lost
+# to memory pressure.
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: redis
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: redis
+
+  template:
+    metadata:
+      labels:
+        app: redis
+
+    spec:
+      containers:
+      - name: redis
+
+        image: redis:8
+
+        args:
+        - --maxmemory
+        - 256mb
+        - --maxmemory-policy
+        - volatile-lru
+        - --save
+        - ""
+        - --appendonly
+        - "no"
+
+        ports:
+        - containerPort: 6379
+
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            memory: 384Mi
+
+        readinessProbe:
+          exec:
+            command: ["redis-cli", "ping"]
+          initialDelaySeconds: 3
+          periodSeconds: 10
+
+---
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: redis
+
+spec:
+  selector:
+    app: redis
+
+  type: ClusterIP
+
+  ports:
+  - protocol: TCP
+    port: 6379
+    targetPort: 6379

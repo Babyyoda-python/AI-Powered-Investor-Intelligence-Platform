@@ -1,11 +1,12 @@
 import os
-from types import SimpleNamespace
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, field_validator, Field
 
+from cache.config import settings as cache_settings
+from cache.tool_cache import tool_cache
 from llm.azure_openai import get_structured_completion
-from vectorstore.azure_ai_search import AzureAISearchVectorStore
+from vectorstore.azure_ai_search import AzureAISearchVectorStore, Retriever
 
 load_dotenv()
 
@@ -19,54 +20,6 @@ class FinancialMetrics(BaseModel):
     total_liabilities: str | int | None = Field(None, alias="Total Liabilities")
     risk_factors: str | list | None = Field(None, alias="Top Risk Factors")
     growth_drivers: str | list | None = Field(None, alias="Top Growth Drivers")
-
-
-class Retriever:
-    def __init__(self, client):
-        self.client = client
-
-    def invoke(
-        self,
-        query: str,
-        company: str | None = None,
-        year: int | None = None,
-        top_k: int = 20
-    ) -> list:
-        """
-        Retrieve relevant chunks from Azure AI Search.
-        """
-        filter_expr = None
-
-        if company and year:
-            filter_expr = (
-                f"company eq '{company}' "
-                f"and year eq '{year}'"
-            )
-
-        results = (
-            self.client.search(
-                search_text=query,
-                top=top_k,
-                filter=filter_expr
-            )
-            if filter_expr
-            else self.client.search(
-                search_text=query,
-                top=top_k
-            )
-        )
-
-        documents = []
-
-        for result in results:
-            content = result.get("content", "")
-            documents.append(
-                SimpleNamespace(
-                    page_content=content
-                )
-            )
-
-        return documents
 
 
 def retrieve_context(
@@ -101,24 +54,12 @@ def retrieve_context(
     )
 
 
-def build_extraction_prompt(
-    company: str,
-    year: int,
-    context: str
-) -> str:
-    """
-    Build KPI extraction prompt.
-    """
-    return f"""
+# Static instructions go in the system message so they form an identical,
+# cacheable prompt prefix (layer 2); company, year and context follow.
+KPI_SYSTEM_PROMPT = """
 You are an expert financial analyst.
 
-Company: {company}
-Year: {year}
-
-Context:
-{context}
-
-Extract the following information:
+Extract the following information from the annual report context you are given:
 
 1. Revenue
 2. Net Income
@@ -140,6 +81,28 @@ Instructions:
 """
 
 
+def build_extraction_prompt(
+    company: str,
+    year: int,
+    context: str
+) -> str:
+    """
+    Build the request-specific part of the KPI extraction prompt.
+    """
+    return f"""
+Context:
+{context}
+
+Company: {company}
+Year: {year}
+"""
+
+
+def _kpi_ttl() -> int:
+    return cache_settings.kpi_ttl_seconds
+
+
+@tool_cache("kpi", ttl_seconds=_kpi_ttl, ignore=("retriever",))
 def extract_financial_metrics(
     retriever: Retriever,
     company: str,
@@ -147,6 +110,9 @@ def extract_financial_metrics(
 ) -> dict:
     """
     Extract KPIs using RAG.
+
+    Cached in Redis per company/year (layer 3) until new documents are
+    ingested, so the LLM extraction is not repeated for the same report.
     """
     context = retrieve_context(
         retriever=retriever,
@@ -162,7 +128,8 @@ def extract_financial_metrics(
 
     metrics = get_structured_completion(
         prompt=prompt,
-        response_model=FinancialMetrics
+        response_model=FinancialMetrics,
+        system_prompt=KPI_SYSTEM_PROMPT
     )
 
     return metrics.model_dump()
