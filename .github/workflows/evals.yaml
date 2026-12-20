@@ -1,0 +1,58 @@
+name: Evals
+
+# Manual only, like the deploy workflow: evals call Azure OpenAI and Azure
+# AI Search (and cost tokens). They read from the existing index and change
+# nothing in Azure. Run from the Actions tab ("Run workflow").
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "chat, kpi or all"
+        default: all
+        type: choice
+        options: [all, chat, kpi]
+      trials:
+        description: "Runs per task (k)"
+        default: "3"
+      threshold:
+        description: "Minimum regression pass rate"
+        default: "0.9"
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run evals
+        env:
+          AZURE_OPENAI_ENDPOINT: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
+          AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+          AZURE_OPENAI_API_VERSION: ${{ secrets.AZURE_OPENAI_API_VERSION }}
+          AZURE_OPENAI_CHAT_DEPLOYMENT: ${{ secrets.AZURE_OPENAI_CHAT_DEPLOYMENT }}
+          AZURE_OPENAI_EMBEDDING_DEPLOYMENT: ${{ secrets.AZURE_OPENAI_EMBEDDING_DEPLOYMENT }}
+          AZURE_SEARCH_ENDPOINT: ${{ secrets.AZURE_SEARCH_ENDPOINT }}
+          AZURE_SEARCH_API_KEY: ${{ secrets.AZURE_SEARCH_API_KEY }}
+          AZURE_SEARCH_INDEX_NAME: ${{ secrets.AZURE_SEARCH_INDEX_NAME }}
+        run: |
+          python -m evals.run \
+            --suite "${{ inputs.suite }}" \
+            --trials "${{ inputs.trials }}" \
+            --threshold "${{ inputs.threshold }}"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: evals/results/
+          if-no-files-found: ignore

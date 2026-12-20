@@ -8,7 +8,7 @@ The reference cards are in [`reference/`](reference/) (source: the
 |---|---|---|---|---|
 | 1 | [RAG](#1-rag) | Give the LLM the right knowledge at answer time | Core of the platform | 🟡 Partial (hybrid search done; tuning needs evals) |
 | 2 | [Fine-tuning](#2-fine-tuning) | Teach the model how to behave | **Not adopted** (see below) | ⛔ Out of scope |
-| 3 | [Evals](#3-evals) | Know if the system works; improve it over time | Adopt | ❌ Missing |
+| 3 | [Evals](#3-evals) | Know if the system works; improve it over time | Adopt | 🟡 Harness built; first baseline run pending |
 | 4 | [Observability](#4-observability) | Understand what happened; make it debuggable | Adopt | ❌ Missing (basic logs only) |
 | 5 | [Caching](#5-caching) | Faster and cheaper; avoid repeated work | Adopted | ✅ Done |
 | 6 | [User feedback loops](#6-user-feedback-loops) | Learn from real users | Adopt | ❌ Missing |
@@ -108,10 +108,21 @@ the eval suite.
 
 Reference card: [`reference/03-evals.jpg`](reference/03-evals.jpg)
 
-**Doing**: unit tests for the cache layers only (`tests/`). Nothing measures
-answer or extraction quality.
+**Doing** (design: [`../low-level-architecture/evals.md`](../low-level-architecture/evals.md))
 
-**Not doing**: no tasks, graders, harness or suite.
+* Golden tasks from the three 2024 reports: 18 KPIs (3 reports × 6) and 14
+  chat questions (10 regression including 2 unanswerable, 4 capability).
+* Code graders (numbers in any format, percentages, refusals, retrieval
+  evidence) and an LLM groundedness judge (our own; Azure's is preview).
+* Runner with k trials, pass@k and pass^k, per-KPI accuracy, retrieval hit
+  rate, a report per run, and a regression gate (≥ 90%).
+* Manual GitHub workflow (Actions → Evals).
+
+**Not doing yet**
+
+* No baseline: nothing has run against Azure yet.
+* Not run on every PR (needs the baseline, secrets and token budget).
+* No human review to calibrate the judge.
 
 **Plan**, using the card's framework:
 

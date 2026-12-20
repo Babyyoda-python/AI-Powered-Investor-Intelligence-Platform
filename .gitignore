@@ -53,3 +53,5 @@ dist/
 # Sensitive files
 secrets.json
 credentials.json
+# Eval run outputs
+evals/results/

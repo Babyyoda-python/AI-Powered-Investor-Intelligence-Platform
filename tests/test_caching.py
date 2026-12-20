@@ -54,6 +54,18 @@ def test_tool_cache_hits_and_invalidates_on_new_data(redis_conn):
 
 # ---------------------------------------------------------------- layer 1
 
+def eventually(lookup, timeout=2.0):
+    """Redis 8 indexes vectors on background worker threads, so a stored
+    entry can take a few milliseconds to become searchable."""
+    import time
+    deadline = time.monotonic() + timeout
+    while True:
+        result = lookup()
+        if result is not None or time.monotonic() > deadline:
+            return result
+        time.sleep(0.01)
+
+
 def test_semantic_cache_hits_paraphrase_in_same_scope(redis_conn, fake_embeddings):
     cache = SemanticCache(fake_embeddings)
     original = "What was Apple's revenue in 2024?"
@@ -64,7 +76,7 @@ def test_semantic_cache_hits_paraphrase_in_same_scope(redis_conn, fake_embedding
     assert cache.lookup(original, "Apple", 2024) is None
     cache.store(original, "$391B", "Apple", 2024)
 
-    hit = cache.lookup(paraphrase, "Apple", 2024)
+    hit = eventually(lambda: cache.lookup(paraphrase, "Apple", 2024))
     assert hit is not None
     assert hit.answer == "$391B"
     assert hit.matched_question == original
@@ -80,13 +92,14 @@ def test_semantic_cache_rejects_below_threshold(redis_conn, fake_embeddings):
     cache = SemanticCache(fake_embeddings)
     fake_embeddings.aliases["loosely related"] = ("base question", 0.6)
     cache.store("base question", "answer", "Apple", 2024)
+    assert eventually(lambda: cache.lookup("base question", "Apple", 2024)) is not None  # indexed
     assert cache.lookup("loosely related", "Apple", 2024) is None
 
 
 def test_semantic_cache_invalidated_by_ingestion(redis_conn, fake_embeddings):
     cache = SemanticCache(fake_embeddings)
     cache.store("q", "old answer", "Apple", 2024)
-    assert cache.lookup("q", "Apple", 2024).answer == "old answer"
+    assert eventually(lambda: cache.lookup("q", "Apple", 2024)).answer == "old answer"
     redis_client.bump_data_version()
     assert cache.lookup("q", "Apple", 2024) is None
 
