@@ -11,7 +11,7 @@ The reference cards are in [`reference/`](reference/) (source: the
 | 3 | [Evals](#3-evals) | Know if the system works; improve it over time | Adopt | 🟡 Harness built; first baseline run pending |
 | 4 | [Observability](#4-observability) | Understand what happened; make it debuggable | Adopt | 🟡 Tracing built; not yet running in Azure |
 | 5 | [Caching](#5-caching) | Faster and cheaper; avoid repeated work | Adopted | ✅ Done |
-| 6 | [User feedback loops](#6-user-feedback-loops) | Learn from real users | Adopt | ❌ Missing |
+| 6 | [User feedback loops](#6-user-feedback-loops) | Learn from real users | Adopt | 🟡 Chat 👍/👎 built; KPI corrections and implicit signals next |
 | 7 | [Guardrails](#7-guardrails) | Control what the system may do; protect users and data | Adopt | 🟡 Partial (security gaps fixed; auth next) |
 
 Low-level designs for each principle live in
@@ -182,18 +182,27 @@ it (section 6); cache hit rates belong in the observability dashboards
 
 Reference card: [`reference/06-user-feedback-loops.jpg`](reference/06-user-feedback-loops.jpg)
 
-**Doing**: nothing.
+**Doing** (design: [`../low-level-architecture/feedback.md`](../low-level-architecture/feedback.md))
 
-**Plan**:
+* 👍/👎 on every chat answer, with a reason and an optional comment
+  (PII-redacted). Stored in PostgreSQL with the question, answer, retrieved
+  chunks, trace ID and prompt / data / app versions.
+* 👎 evicts the answer from the semantic cache, so it isn't served again.
+* Each rating carries the rated answer's trace ID, so Application Insights
+  shows exactly how the answer was produced.
+* `/api/feedback/summary`: satisfaction, 👎 reasons, and ratings per prompt
+  version.
+* Close the loop: `evals.feedback_export` turns 👎 answers into draft eval
+  cases with a suggested triage (from cache, retrieval / missing data, not
+  grounded, check answer). Feedback is not ground truth: a reviewer confirms
+  each case and adds the expected facts before it joins the regression suite
+  (section 3).
 
-* Capture 👍/👎 with an optional comment and correction on every chat answer
-  and KPI, stored in PostgreSQL with the trace ID, question, answer, retrieved
-  chunks and versions.
+**Next**:
+
+* Corrections on extracted KPIs (feeds the golden KPI set).
 * Implicit signals: retries (same question rephrased), abandoned chats.
-* Feedback is not ground truth: triage 👎 into wrong answer, wrong retrieval,
-  missing data, or UX, using the trace.
-* Close the loop: every confirmed failure becomes a new eval case (section 3)
-  so it cannot regress; 👎 evicts the semantic-cache entry.
+* Per-user feedback and rate limiting, once authentication is in (section 7).
 
 ## 7. Guardrails
 

@@ -41,6 +41,12 @@ Each chat task also lists **evidence**: strings that must be in the
 retrieved chunks for the answer to be possible. This separates "search
 didn't find it" from "the model got it wrong".
 
+**From user feedback** (principle 6): `python -m evals.feedback_export`
+writes 👎 answers as draft tasks to `datasets/candidates/` (git-ignored,
+not loaded by the runner), each with a suggested triage. A reviewer confirms
+the failure, adds the expected facts and moves the task into `chat.jsonl`.
+See [`feedback.md`](feedback.md).
+
 ## Graders
 
 | Grader | Kind | Checks |
@@ -100,4 +106,4 @@ and 9 KPI extractions (each with 5 searches).
 | Tune retrieval (`CHAT_TOP_K`, `SEARCH_VECTOR_K`, semantic ranker) | Compare reports before and after each change |
 | Run the regression suite on every PR | After the baseline is stable; it needs the secrets and costs tokens per PR |
 | Human review of judge verdicts | Calibrates the judge before it is used as a gate |
-| Add questions from user feedback | Principle 6: thumbs-down answers become new eval tasks |
+| Add questions from user feedback | The export is built ([`feedback.md`](feedback.md)); it needs real users' ratings |

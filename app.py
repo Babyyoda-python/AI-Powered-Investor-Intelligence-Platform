@@ -20,6 +20,7 @@ from vectorstore.create_index import create_index
 from routes.ingestion import router as ingestion_router
 from routes.chat import router as chat_router
 from routes.cache import router as cache_router
+from routes.feedback import router as feedback_router
 from guardrails.errors import register_error_handlers
 from cache.redis_client import get_redis
 from cache.config import settings as cache_settings
@@ -90,6 +91,12 @@ app.include_router(
     cache_router,
     prefix="/api",
     tags=["Cache"]
+)
+
+app.include_router(
+    feedback_router,
+    prefix="/api",
+    tags=["Feedback"]
 )
 
 app.mount(

@@ -776,7 +776,10 @@ async function sendMessage() {
         if (Array.isArray(data.pii_redacted) && data.pii_redacted.length) {
             appendMessage('bot', `Note: personal details (${data.pii_redacted.join(', ')}) were removed from your question before it was processed.`);
         }
-        appendMessage('bot', data.answer || 'No response received.');
+        const botMsg = appendMessage('bot', data.answer || 'No response received.');
+        if (data.answer_id) {
+            addFeedbackBar(botMsg, data.answer_id);
+        }
 
     } catch (err) {
         removeTypingIndicator(typingId);
@@ -802,6 +805,109 @@ function appendMessage(role, text) {
 
     container.appendChild(msgDiv);
     container.scrollTop = container.scrollHeight;
+    return msgDiv;
+}
+
+// User feedback (principle 6): rate an answer; a thumbs-down can say why.
+const FEEDBACK_REASONS = {
+    incorrect: 'Wrong answer or figure',
+    incomplete: 'Missing information',
+    irrelevant: "Doesn't answer my question",
+    other: 'Something else'
+};
+
+function addFeedbackBar(msgDiv, answerId) {
+    const bubble = msgDiv.querySelector('.chat-bubble');
+    const bar = document.createElement('div');
+    bar.className = 'feedback-bar';
+
+    const label = document.createElement('span');
+    label.textContent = 'Was this helpful?';
+    const up = document.createElement('button');
+    up.className = 'feedback-btn';
+    up.type = 'button';
+    up.textContent = '👍';
+    up.title = 'Helpful';
+    const down = document.createElement('button');
+    down.className = 'feedback-btn';
+    down.type = 'button';
+    down.textContent = '👎';
+    down.title = 'Not helpful';
+    bar.append(label, up, down);
+    bubble.appendChild(bar);
+
+    up.addEventListener('click', () => {
+        up.classList.add('selected');
+        down.classList.remove('selected');
+        const details = bar.querySelector('.feedback-details');
+        if (details) details.remove();
+        sendFeedback(bar, { answer_id: answerId, rating: 'up' });
+    });
+
+    down.addEventListener('click', () => {
+        down.classList.add('selected');
+        up.classList.remove('selected');
+        if (bar.querySelector('.feedback-details')) return;
+        const details = document.createElement('div');
+        details.className = 'feedback-details';
+        let reason = null;
+        Object.entries(FEEDBACK_REASONS).forEach(([code, text]) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'feedback-reason';
+            btn.textContent = text;
+            btn.addEventListener('click', () => {
+                reason = code;
+                details.querySelectorAll('.feedback-reason').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+            });
+            details.appendChild(btn);
+        });
+        const comment = document.createElement('input');
+        comment.className = 'feedback-comment';
+        comment.maxLength = 1000;
+        comment.placeholder = 'Optional: what was wrong? (e.g. the correct figure)';
+        const send = document.createElement('button');
+        send.type = 'button';
+        send.className = 'feedback-btn';
+        send.textContent = 'Send';
+        send.addEventListener('click', () => sendFeedback(bar, {
+            answer_id: answerId, rating: 'down', reason: reason, comment: comment.value
+        }));
+        details.append(comment, send);
+        bar.appendChild(details);
+    });
+}
+
+async function sendFeedback(bar, payload) {
+    try {
+        const res = await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showFeedbackStatus(bar, data.detail || 'Could not save your feedback.', false);
+            return;
+        }
+        const details = bar.querySelector('.feedback-details');
+        if (details) details.remove();
+        showFeedbackStatus(bar, 'Thanks for the feedback.', true);
+    } catch (err) {
+        showFeedbackStatus(bar, 'Could not save your feedback.', false);
+    }
+}
+
+function showFeedbackStatus(bar, text, ok) {
+    let status = bar.querySelector('.feedback-status');
+    if (!status) {
+        status = document.createElement('span');
+        status.className = 'feedback-status';
+        bar.appendChild(status);
+    }
+    status.classList.toggle('feedback-thanks', ok);
+    status.textContent = text;
 }
 
 function escapeHtml(str) {

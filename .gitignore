@@ -55,3 +55,6 @@ secrets.json
 credentials.json
 # Eval run outputs
 evals/results/
+
+# Draft eval cases exported from user feedback (real user questions): review locally, commit only the confirmed task
+evals/datasets/candidates/
