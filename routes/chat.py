@@ -11,6 +11,10 @@ from vectorstore.azure_ai_search import AzureAISearchVectorStore, Retriever
 
 router = APIRouter()
 
+# Chunks put into the chat prompt. Hybrid search ranks the best passages
+# first, so fewer are needed than with keyword search; tune with evals.
+CHAT_TOP_K = int(os.getenv("CHAT_TOP_K", "10"))
+
 # Static instructions: sent first, identical on every request, so they form
 # the cacheable prompt prefix on Azure OpenAI (layer 2).
 CHAT_SYSTEM_PROMPT = (
@@ -74,19 +78,16 @@ def chat(request: ChatRequest):
         api_key=os.getenv("AZURE_SEARCH_API_KEY"),
         index_name=os.getenv("AZURE_SEARCH_INDEX_NAME")
     )
-    retriever = Retriever(vector_store.client)
+    retriever = Retriever(vector_store.client, embeddings=get_embeddings())
 
-    # Retrieve relevant context (layer 3: cached in Redis)
-    if request.company and request.year:
-        docs = retriever.invoke(
-            query=request.question,
-            company=request.company,
-            year=request.year
-        )
-    else:
-        docs = retriever.invoke(
-            query=request.question
-        )
+    # Retrieve relevant context: hybrid keyword + vector search, filtered
+    # by company and/or year (principle 1; layer 3: cached in Redis).
+    docs = retriever.invoke(
+        query=request.question,
+        company=request.company,
+        year=request.year,
+        top_k=CHAT_TOP_K
+    )
     context = "\n\n".join(doc.page_content for doc in docs)
 
     # Context before the question keeps the longest possible shared

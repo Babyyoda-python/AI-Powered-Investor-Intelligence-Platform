@@ -24,36 +24,44 @@ class FinancialMetrics(BaseModel):
     growth_drivers: str | list | None = Field(None, alias="Top Growth Drivers")
 
 
+# One focused query per part of the report the KPIs come from. A single
+# broad query returned mostly whichever section matched best; separate
+# queries give each statement its own share of the context.
+KPI_QUERIES = (
+    "consolidated statements of operations income statement total revenue "
+    "net sales net income operating income",
+    "consolidated balance sheet total assets total liabilities "
+    "shareholders equity",
+    "consolidated statements of cash flows net cash provided by "
+    "operating activities",
+    "risk factors principal risks and uncertainties",
+    "growth drivers strategy outlook business highlights",
+)
+KPI_CHUNKS_PER_QUERY = 6
+
+
 def retrieve_context(
     retriever: Retriever,
     company: str,
     year: int
 ) -> str:
     """
-    Retrieve broad financial context from the vector store.
+    Retrieve context for each financial statement and section, merged
+    without duplicates, in query order.
     """
-    query = f"""
-    Annual report financial statements,
-    income statement,
-    balance sheet,
-    cash flow statement,
-    risks,
-    growth drivers,
-    financial performance
-    for {company} fiscal year {year}
-    """
-
-    documents = retriever.invoke(
-        query=query,
-        company=company,
-        year=year,
-        top_k=20
-    )
-    # print(documents)
-    return "\n\n".join(
-        doc.page_content
-        for doc in documents
-    )
+    seen, contents = set(), []
+    for query in KPI_QUERIES:
+        documents = retriever.invoke(
+            query=f"{query} {company} fiscal year {year}",
+            company=company,
+            year=year,
+            top_k=KPI_CHUNKS_PER_QUERY
+        )
+        for doc in documents:
+            if doc.page_content not in seen:
+                seen.add(doc.page_content)
+                contents.append(doc.page_content)
+    return "\n\n".join(contents)
 
 
 # Static instructions go in the system message so they form an identical,
@@ -150,9 +158,7 @@ def main() -> None:
         index_name=os.getenv("AZURE_SEARCH_INDEX_NAME")
     )
 
-    retriever = Retriever(
-        vector_store.client
-    )
+    retriever = Retriever(vector_store.client)
 
     results = extract_financial_metrics(
         retriever=retriever,

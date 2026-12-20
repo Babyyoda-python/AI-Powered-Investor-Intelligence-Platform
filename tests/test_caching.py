@@ -134,7 +134,7 @@ def test_chat_route_uses_all_layers(redis_conn, fake_embeddings, monkeypatch):
     class FakeSearchClient:
         _index_name = "idx"
 
-        def search(self, search_text, top, filter=None):
+        def search(self, search_text, top, filter=None, **kwargs):
             searches.append((search_text, filter))
             return [{"content": "Apple 2024 revenue was $391B."}]
 
