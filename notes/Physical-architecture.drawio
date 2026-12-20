@@ -17,7 +17,7 @@
           <mxGeometry height="210" width="560" x="160" y="880" as="geometry" />
         </mxCell>
         <mxCell id="YWgN9HozHbPX9vu5l4IR-17" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
-          <mxGeometry height="130.88" width="305" x="505" y="709.12" as="geometry" />
+          <mxGeometry height="130.88" width="370" x="440" y="709.12" as="geometry" />
         </mxCell>
         <mxCell id="YWgN9HozHbPX9vu5l4IR-20" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
           <mxGeometry height="108.44" width="260" x="200" y="950" as="geometry" />
@@ -58,7 +58,7 @@
           <mxGeometry height="93.19" width="102" x="550" y="962" as="geometry" />
         </mxCell>
         <mxCell id="YWgN9HozHbPX9vu5l4IR-15" parent="1" style="image;aspect=fixed;html=1;points=[];align=center;fontSize=12;image=img/lib/azure2/compute/Kubernetes_Services.svg;" value="" vertex="1">
-          <mxGeometry height="60" width="68" x="470" y="675.56" as="geometry" />
+          <mxGeometry height="60" width="68" x="405" y="675.56" as="geometry" />
         </mxCell>
         <mxCell id="YWgN9HozHbPX9vu5l4IR-26" edge="1" parent="1" source="YWgN9HozHbPX9vu5l4IR-16" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="YWgN9HozHbPX9vu5l4IR-8">
           <mxGeometry relative="1" as="geometry" />
@@ -68,7 +68,7 @@
             <mxPoint as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="YWgN9HozHbPX9vu5l4IR-34" connectable="0" parent="YWgN9HozHbPX9vu5l4IR-26" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="REST API (HTTPS)" vertex="1">
+        <mxCell id="YWgN9HozHbPX9vu5l4IR-34" connectable="0" parent="YWgN9HozHbPX9vu5l4IR-26" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="REST API (HTTPS)&lt;br&gt;+ prompt caching" vertex="1">
           <mxGeometry relative="1" x="0.3834" as="geometry">
             <mxPoint as="offset" />
           </mxGeometry>
@@ -93,7 +93,7 @@
           <mxGeometry height="58" width="60.42" x="550" y="733" as="geometry" />
         </mxCell>
         <mxCell id="YWgN9HozHbPX9vu5l4IR-18" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;" value="Azure Kubernetes Service" vertex="1">
-          <mxGeometry height="30" width="76" x="462" y="630" as="geometry" />
+          <mxGeometry height="30" width="76" x="397" y="630" as="geometry" />
         </mxCell>
         <mxCell id="YWgN9HozHbPX9vu5l4IR-19" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;" value="Backend &amp;amp; UI Microservice" vertex="1">
           <mxGeometry height="30" width="100" x="538" y="799" as="geometry" />
@@ -149,6 +149,12 @@
         </mxCell>
         <mxCell id="YWgN9HozHbPX9vu5l4IR-55" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;gradientColor=#b3b3b3;" value="Chat with AI Assistance" vertex="1">
           <mxGeometry height="60" width="120" x="638" y="335" as="geometry" />
+        </mxCell>
+        <mxCell id="redis-cache-pod" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=8;fillColor=#DC382D;strokeColor=#A41E11;fontColor=#FFFFFF;fontStyle=1;fontSize=10;" value="Redis 8&lt;br&gt;Cache" vertex="1">
+          <mxGeometry height="46" width="62" x="448" y="789" as="geometry" />
+        </mxCell>
+        <mxCell id="redis-cache-edge" edge="1" parent="1" source="YWgN9HozHbPX9vu5l4IR-16" target="redis-cache-pod" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;startArrow=classic;startFill=1;">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
