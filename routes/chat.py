@@ -4,6 +4,7 @@ from pydantic import BaseModel, field_validator
 
 from cache.semantic_cache import SemanticCache
 from guardrails.inputs import validate_company, validate_question, validate_year
+from guardrails.pii import redact_pii
 from guardrails.prompts import wrap_documents
 from llm.azure_openai import get_chat_completion
 from llm.embeddings import get_embeddings
@@ -53,18 +54,26 @@ class ChatRequest(BaseModel):
 def chat(request: ChatRequest):
     # Plain def: FastAPI runs it in a worker thread, so the blocking Azure
     # and Redis calls below do not stall the event loop.
+
+    # PII guardrail (layer 7): personal identifiers are replaced with labels
+    # before the question is cached, searched, sent to the model or logged.
+    pii = redact_pii(request.question)
+    question = pii.text
+    notices = {"pii_redacted": pii.categories} if pii.categories else {}
+
     # Layer 1: semantic cache. A near-identical question already answered
     # for the same company/year returns immediately, with no retrieval
     # and no LLM call.
     semantic_cache = SemanticCache(get_embeddings())
     hit = semantic_cache.lookup(
-        request.question,
+        question,
         company=request.company,
         year=request.year
     )
     if hit:
         return {
             "answer": hit.answer,
+            **notices,
             "cache": {
                 "semantic_hit": True,
                 "matched_question": hit.matched_question,
@@ -83,7 +92,7 @@ def chat(request: ChatRequest):
     # Retrieve relevant context: hybrid keyword + vector search, filtered
     # by company and/or year (principle 1; layer 3: cached in Redis).
     docs = retriever.invoke(
-        query=request.question,
+        query=question,
         company=request.company,
         year=request.year,
         top_k=CHAT_TOP_K
@@ -96,7 +105,7 @@ def chat(request: ChatRequest):
     # (indirect) attacks (layer 7).
     user_prompt = (
         f"{wrap_documents(context)}\n\n"
-        f"User Question: {request.question}\n\nAnswer:"
+        f"User Question: {question}\n\nAnswer:"
     )
     answer = get_chat_completion(
         system_prompt=CHAT_SYSTEM_PROMPT,
@@ -104,9 +113,9 @@ def chat(request: ChatRequest):
     )
 
     semantic_cache.store(
-        request.question,
+        question,
         answer,
         company=request.company,
         year=request.year
     )
-    return {"answer": answer, "cache": {"semantic_hit": False}}
+    return {"answer": answer, **notices, "cache": {"semantic_hit": False}}

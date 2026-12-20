@@ -21,14 +21,9 @@ POLICY_FILE="$(dirname "$0")/guardrail-policy.json"
 : "${AZURE_OPENAI_ENDPOINT:?AZURE_OPENAI_ENDPOINT is not set}"
 : "${AZURE_OPENAI_CHAT_DEPLOYMENT:?AZURE_OPENAI_CHAT_DEPLOYMENT is not set}"
 
-# https://<subdomain>.openai.azure.com/ or https://<subdomain>.cognitiveservices.azure.com/
-subdomain="$(sed -E 's#^https?://([^./]+)\..*$#\1#' <<<"$AZURE_OPENAI_ENDPOINT" | tr '[:upper:]' '[:lower:]')"
-account_id="$(az cognitiveservices account list -o json \
-  | jq -r --arg s "$subdomain" '[.[] | select(((.properties.customSubDomainName // .name) | ascii_downcase) == $s)][0].id // empty')"
-if [ -z "$account_id" ]; then
-  echo "No Azure OpenAI / Foundry account found for subdomain '$subdomain'" >&2
-  exit 1
-fi
+# shellcheck source=../lib/azure.sh
+source "$(dirname "$0")/../lib/azure.sh"
+account_id="$(find_openai_account | jq -r .id)"
 echo "Account: $account_id"
 
 policy_url="https://management.azure.com${account_id}/raiPolicies/${POLICY_NAME}?api-version=${API_VERSION}"

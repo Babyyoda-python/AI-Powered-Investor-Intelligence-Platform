@@ -14,7 +14,7 @@ flowchart LR
         U1[safe_pdf_name<br/>strip directories,<br/>YYYY_Company.pdf] --> U2[stream to temp file<br/>%PDF- signature,<br/>size limit] --> U3[atomic rename<br/>into data/raw_pdfs] --> ING[ingestion]
     end
     subgraph Chat [POST /api/chat]
-        C1[ChatRequest validators<br/>question, company, year] --> C2[search filter<br/>validate + OData quoting] --> C3[prompt: retrieved text<br/>in triple-quoted &lt;documents&gt;,<br/>marked untrusted] --> LLM[Azure OpenAI<br/>deployment guardrail<br/>Foundry RAI policy] --> C4[content_filter<br/>block → safe 400]
+        C1[ChatRequest validators<br/>question, company, year] --> C1b[PII redaction<br/>Azure AI Language] --> C2[search filter<br/>validate + OData quoting] --> C3[prompt: retrieved text<br/>in triple-quoted &lt;documents&gt;,<br/>marked untrusted] --> LLM[Azure OpenAI<br/>deployment guardrail<br/>Foundry RAI policy] --> C4[content_filter<br/>block → safe 400]
     end
     ING --> K[KPI extraction] --> K2[sanitize_metrics<br/>bounded strings / lists] --> DB[(PostgreSQL)]
     DB --> UI[Dashboard<br/>JSON-escaped data,<br/>HTML-escaped model text]
@@ -103,8 +103,44 @@ watching.
 | Feature | GA alternative |
 |---|---|
 | Spotlighting (base64-encodes documents for Prompt Shields) | Triple-quote delimiters + untrusted-data system prompt (above) |
-| PII filter on deployments | Azure AI Language PII detection (GA), if PII checks become a requirement |
+| PII filter on deployments | Azure AI Language PII detection (GA) on questions; see [PII guardrail](#pii-guardrail) |
 | Groundedness detection | Our own grounding judge in the evals work |
+
+## PII guardrail
+
+`guardrails/pii.py`, called first in `routes/chat.py`.
+
+Personal identifiers that a user types or pastes into a question are
+replaced with labels such as `[Email]`. This happens before the question
+reaches the semantic cache, retrieval, Azure OpenAI or the logs, so the
+values are not stored or sent on. The response lists what was removed
+(`"pii_redacted": ["Email"]`), and the dashboard shows a note.
+
+* **Service:** Azure AI Language PII detection, REST API `2024-11-01`
+  (GA). One extra call per question, with a 5-second timeout. The Foundry
+  PII content filter is preview and is not used.
+* **What is redacted:** everything the service detects (emails, phone
+  numbers, addresses, card, bank and IBAN numbers, national IDs, keys and
+  connection strings) except **Person, Organization, Date, Age and URL**.
+  Investor questions name companies, executives and years; redacting those
+  would break the question.
+* **What is not scanned:** annual reports. Their names are public, and
+  every chunk would count against the quota.
+* **Confidence:** matches below 0.5 are kept.
+* **If the service is down:** fail open by default. The question is used as
+  typed, a warning is logged (without the question) and
+  `guardrails.pii_check_failed` is counted. Set `PII_FAIL_MODE=closed` to
+  reject instead (503).
+* **Privacy:** requests send `loggingOptOut: true`.
+* **Not configured:** without `AZURE_LANGUAGE_ENDPOINT`/`AZURE_LANGUAGE_KEY`
+  the guardrail is off and the app works as before.
+
+**Resource, without manual steps:** the manual deploy workflow runs
+`infra/language/ensure-language-resource.sh`. It reuses a Language resource
+already in the subscription, or creates one on the **Free tier (F0: 5,000
+text records a month)** next to the Azure OpenAI account. It then puts the
+endpoint and key into the Kubernetes secret. One question is one text
+record.
 
 ## Output guardrails
 
@@ -134,13 +170,17 @@ single string, saving joined it character by character.
 |---|---|---|
 | `MAX_QUESTION_CHARS` | `2000` | Longest accepted chat question |
 | `MAX_UPLOAD_MB` | `50` | Largest accepted PDF |
+| `AZURE_LANGUAGE_ENDPOINT`, `AZURE_LANGUAGE_KEY` | set by the deploy workflow | PII detection service; unset turns the PII guardrail off |
+| `PII_GUARDRAIL_ENABLED` | `true` | Switch the PII guardrail off without removing the keys |
+| `PII_IGNORE_CATEGORIES` | `Person,Organization,Date,Age,URL` | Detected categories that are left in the question |
+| `PII_MIN_CONFIDENCE` | `0.5` | Lowest confidence that is redacted |
+| `PII_FAIL_MODE` | `open` | `open`: answer unredacted if the service fails; `closed`: return 503 |
 
 ## Next steps (not yet implemented)
 
 | Guardrail | Why it is separate |
 |---|---|
 | Authentication and roles (Microsoft Entra ID; upload restricted to an admin role) | Needs an Entra app registration in the Azure tenant |
-| PII detection on questions | Optional: Azure AI Language PII detection (GA); the Foundry PII filter is preview |
 | Grounding check on chat answers | Belongs with the evals work (same judge prompts); Foundry groundedness is preview |
 | Verify the policy against the live deployment | Runs on the first manual deploy; needs working Azure credentials in the workflow |
 | KPI plausibility rules and human review of low-confidence extractions | Needs the golden KPI eval set to calibrate |

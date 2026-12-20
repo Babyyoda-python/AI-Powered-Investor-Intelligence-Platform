@@ -773,6 +773,9 @@ async function sendMessage() {
         }
 
         const data = await response.json();
+        if (Array.isArray(data.pii_redacted) && data.pii_redacted.length) {
+            appendMessage('bot', `Note: personal details (${data.pii_redacted.join(', ')}) were removed from your question before it was processed.`);
+        }
         appendMessage('bot', data.answer || 'No response received.');
 
     } catch (err) {
