@@ -30,6 +30,12 @@ jobs:
         run: |
           bash infra/foundry/apply-guardrail-policy.sh
 
+      - name: Ensure Language Resource (PII guardrail)
+        env:
+          AZURE_OPENAI_ENDPOINT: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
+        run: |
+          bash infra/language/ensure-language-resource.sh
+
       - name: Login to ACR
         run: |
           az acr login --name ${{ secrets.ACR_NAME }}
@@ -75,6 +81,8 @@ jobs:
             --from-literal=POSTGRES_DATABASE="${{ secrets.POSTGRES_DATABASE }}" \
             --from-literal=POSTGRES_USER="${{ secrets.POSTGRES_USER }}" \
             --from-literal=POSTGRES_PASSWORD="${{ secrets.POSTGRES_PASSWORD }}" \
+            --from-literal=AZURE_LANGUAGE_ENDPOINT="$AZURE_LANGUAGE_ENDPOINT" \
+            --from-literal=AZURE_LANGUAGE_KEY="$AZURE_LANGUAGE_KEY" \
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Deploy Application
