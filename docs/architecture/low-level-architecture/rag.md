@@ -39,14 +39,18 @@ The question's embedding comes through the embedding cache (layer 4), so a
 repeated question is not embedded twice. Hybrid search is generally
 available in Azure AI Search and has no extra charge.
 
-If the index rejects the vector query (for example `content_vector` has no
-vector profile), the request is retried as keyword search, logged, and
+The index definition (`vectorstore/create_index.py`) already gives
+`content_vector` an HNSW vector profile (1,536 dimensions), so the vector
+query works on an index created by that script. If the index ever rejects
+the vector query, the request is retried as keyword search, logged, and
 counted as `retrieval.hybrid_fallback`. Retrieval degrades; it does not fail.
 
 ### Semantic ranker (opt-in)
 
 Setting `SEARCH_SEMANTIC_CONFIG` to the name of a semantic configuration on
-the index re-ranks the merged results with Azure's semantic ranker. It is
+the index re-ranks the merged results with Azure's semantic ranker. The
+index script defines no semantic configuration yet; one would be added to
+`create_index.py` at the same time. It is
 GA, but it needs the Basic tier or higher and is billed per query beyond the
 free monthly allowance, so it is **off by default**. Turn it on once evals
 show the gain is worth the cost.
@@ -108,4 +112,4 @@ retrievals for the old version are not served (see [caching](caching.md)).
 |---|---|
 | Tune `CHAT_TOP_K`, `SEARCH_VECTOR_K` and semantic ranker on/off | Needs the eval set (principle 3) to measure retrieval hit rate and answer quality |
 | Return sources (file, page) with chat answers | Pairs with the grounding check in evals and with the dashboard |
-| Index definition in code (fields, vector profile, semantic config) | The index was created in the portal; capture it before changing its schema |
+| Semantic configuration in `create_index.py` | Only if evals justify the semantic ranker's cost |
