@@ -496,9 +496,7 @@ FastAPI Application
 name: Build and Deploy to AKS
 
 on:
-  push:
-    branches:
-      - cicd-setup
+  workflow_dispatch:
 
 jobs:
 
@@ -569,20 +567,14 @@ This helps identify the workflow in the Actions dashboard.
 
 ```yaml
 on:
-  push:
-    branches:
-      - cicd-setup
+  workflow_dispatch:
 ```
 
 This tells GitHub when to execute the pipeline.
 
-Whenever code is pushed to:
+The pipeline is manual only: pushes and merges to any branch, `main` included, do not deploy.
 
-```text
-cicd-setup
-```
-
-the workflow automatically starts.
+To deploy, open the repository's **Actions** tab, select **Build and Deploy to AKS**, click **Run workflow** and choose the branch to deploy.
 
 ---
 
