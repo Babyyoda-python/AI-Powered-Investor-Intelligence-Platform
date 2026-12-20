@@ -346,7 +346,7 @@ def test_chat_route_returns_filter_message(client, monkeypatch):
             raise AssertionError("blocked answers must not be cached")
 
     class FakeRetriever:
-        def __init__(self, *_):
+        def __init__(self, *_, **__):
             pass
 
         def invoke(self, **_):

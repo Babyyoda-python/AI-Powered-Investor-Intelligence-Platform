@@ -5,6 +5,7 @@ Detailed designs that implement the principles in
 
 | Document | Principle | Status |
 |---|---|---|
+| [`rag.md`](rag.md) | 1 · RAG | Hybrid search, independent filters, replace-on-reingest; tuning waits for evals |
 | [`caching.md`](caching.md) | 5 · Caching | Implemented |
 | [`guardrails.md`](guardrails.md) | 7 · Guardrails | Input, upload, output and error guardrails, plus the Azure AI Foundry deployment guardrail (GA only); authentication next |
 

@@ -6,7 +6,7 @@ The reference cards are in [`reference/`](reference/) (source: the
 
 | # | Principle | Goal | Decision for this project | Status |
 |---|---|---|---|---|
-| 1 | [RAG](#1-rag) | Give the LLM the right knowledge at answer time | Core of the platform | 🟡 Partial |
+| 1 | [RAG](#1-rag) | Give the LLM the right knowledge at answer time | Core of the platform | 🟡 Partial (hybrid search done; tuning needs evals) |
 | 2 | [Fine-tuning](#2-fine-tuning) | Teach the model how to behave | **Not adopted** (see below) | ⛔ Out of scope |
 | 3 | [Evals](#3-evals) | Know if the system works; improve it over time | Adopt | ❌ Missing |
 | 4 | [Observability](#4-observability) | Understand what happened; make it debuggable | Adopt | ❌ Missing (basic logs only) |
@@ -63,22 +63,19 @@ Reference card: [`reference/01-rag.jpg`](reference/01-rag.jpg)
 * Query and answer: retrieve chunks, build a context prompt, answer with
   Azure OpenAI (`routes/chat.py`); KPI extraction over the same index
   (`rag/kpi_extractor_rag.py`).
+* Retrieval (design: [`../low-level-architecture/rag.md`](../low-level-architecture/rag.md)):
+  hybrid search (keyword + vector in one request, merged by Azure),
+  company and year filters that work on their own, `CHAT_TOP_K` = 10
+  chunks for chat, and one focused query per statement for KPI extraction.
+* Re-ingestion replaces a report: stable chunk IDs, upload, then delete
+  chunks the new version no longer has.
 
-**Not doing**
+**Not doing yet**
 
-* **Retrieval ignores the vectors.** Chunks are embedded at ingestion, but
-  chat and KPI retrieval run keyword search only (`search_text`). No vector
-  or hybrid search, so the embeddings are paid for and unused at query time.
-* **No reranking.** Top 20 chunks go straight into the prompt (the card's
-  "too much context confuses the LLM" failure).
-* **Re-ingesting duplicates a report.** Chunks get random IDs, so uploading
-  the same report again adds a second copy instead of replacing it ("keep
-  docs updated to avoid stale context").
-* Filters apply only when both company and year are given.
-
-**Plan**: hybrid search (keyword + vector) with Azure AI Search's semantic
-ranker, smaller tuned top-k, deterministic chunk IDs with replace-on-reingest,
-independent company and year filters.
+* Semantic ranker: supported but off by default (billed per query beyond
+  the free allowance); turn on if evals show the gain.
+* Sources (file, page) are not returned with chat answers.
+* Retrieval settings are not tuned: that needs the eval set (principle 3).
 
 ## 2. Fine-tuning
 
