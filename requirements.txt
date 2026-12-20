@@ -6,7 +6,7 @@ python-dotenv==1.1.1
 openai==2.41.0
 sqlalchemy==2.0.50
 psycopg2-binary==2.9.10
-azure-core==1.35.1
+azure-core==1.41.0
 azure-search-documents==11.5.3
 langchain-core==1.4.0
 langchain-openai==1.2.2
@@ -14,3 +14,4 @@ langchain-experimental==0.4.2
 pymupdf4llm==1.27.2.3
 python-multipart==0.0.32
 redis==8.2.1
+azure-monitor-opentelemetry==1.8.13

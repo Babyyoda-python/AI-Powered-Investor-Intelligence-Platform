@@ -35,6 +35,10 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:
         error_id = uuid.uuid4().hex[:12]
+        # The error ID goes on the request's trace, so the ID a user reports
+        # finds the full trace in Application Insights.
+        from observability.tracing import set_attributes
+        set_attributes(**{"invint.error_id": error_id})
         logger.exception("Unhandled error %s on %s %s", error_id, request.method, request.url.path)
         return JSONResponse(
             status_code=500,

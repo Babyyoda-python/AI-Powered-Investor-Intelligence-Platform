@@ -7,6 +7,7 @@ from cache.config import settings as cache_settings
 from cache.tool_cache import tool_cache
 from guardrails.outputs import sanitize_metrics
 from guardrails.prompts import wrap_documents
+from observability.tracing import set_attributes, span
 from llm.azure_openai import get_structured_completion
 from vectorstore.azure_ai_search import AzureAISearchVectorStore, Retriever
 
@@ -125,27 +126,30 @@ def extract_financial_metrics(
     Cached in Redis per company/year (layer 3) until new documents are
     ingested, so the LLM extraction is not repeated for the same report.
     """
-    context = retrieve_context(
-        retriever=retriever,
-        company=company,
-        year=year
-    )
+    with span("kpi.extract", **{"invint.company": company, "invint.year": year}):
+        context = retrieve_context(
+            retriever=retriever,
+            company=company,
+            year=year
+        )
 
-    prompt = build_extraction_prompt(
-        company=company,
-        year=year,
-        context=context
-    )
+        prompt = build_extraction_prompt(
+            company=company,
+            year=year,
+            context=context
+        )
 
-    metrics = get_structured_completion(
-        prompt=prompt,
-        response_model=FinancialMetrics,
-        system_prompt=KPI_SYSTEM_PROMPT
-    )
+        metrics = get_structured_completion(
+            prompt=prompt,
+            response_model=FinancialMetrics,
+            system_prompt=KPI_SYSTEM_PROMPT
+        )
 
-    # Output guardrail: whatever the model returned, keep bounded strings
-    # and lists of strings only (the model proposes, the app decides).
-    return sanitize_metrics(metrics.model_dump())
+        # Output guardrail: whatever the model returned, keep bounded strings
+        # and lists of strings only (the model proposes, the app decides).
+        result = sanitize_metrics(metrics.model_dump())
+        set_attributes(**{"invint.kpi.fields_found": sum(1 for v in result.values() if v)})
+        return result
 
 
 def main() -> None:

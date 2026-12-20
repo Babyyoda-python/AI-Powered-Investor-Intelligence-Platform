@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from cache import redis_client
 from cache.config import settings as cache_settings
 from cache.tool_cache import tool_cache
+from observability.tracing import set_attributes, span
 from guardrails.inputs import InputRejected, odata_string, validate_company, validate_year
 
 logger = logging.getLogger(__name__)
@@ -115,11 +116,13 @@ class AzureAISearchVectorStore:
         uploaded = sum(item.succeeded for item in result)
         print(f"Uploaded {uploaded}/{len(documents)} chunks.")
 
+        set_attributes(**{"invint.ingest.chunks_uploaded": uploaded})
         removed = self.remove_stale_chunks(
             company=company,
             year=year,
             keep={document["id"] for document in documents}
         )
+        set_attributes(**{"invint.ingest.chunks_removed": removed})
         if removed:
             print(f"Removed {removed} chunks left from an earlier version.")
 
@@ -240,15 +243,23 @@ class Retriever:
         Returns a list of SimpleNamespace objects with `page_content`.
         """
         mode = search_mode()
-        contents = search_chunks(
-            self.client,
-            index_name=getattr(self.client, "_index_name", ""),
-            query=query,
-            company=company,
-            year=year,
-            top_k=top_k,
-            mode=mode,
-            semantic_configuration=semantic_config(),
-            embeddings=self.embeddings if mode == "hybrid" else None
-        )
+        with span("search", **{
+            "invint.search.mode": mode,
+            "invint.search.top_k": top_k,
+            "invint.search.semantic_ranker": bool(semantic_config()),
+            "invint.search.filter.company": bool(company),
+            "invint.search.filter.year": bool(year),
+        }):
+            contents = search_chunks(
+                self.client,
+                index_name=getattr(self.client, "_index_name", ""),
+                query=query,
+                company=company,
+                year=year,
+                top_k=top_k,
+                mode=mode,
+                semantic_configuration=semantic_config(),
+                embeddings=self.embeddings if mode == "hybrid" else None
+            )
+            set_attributes(**{"invint.search.results": len(contents)})
         return [SimpleNamespace(page_content=content) for content in contents]

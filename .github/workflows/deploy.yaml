@@ -36,6 +36,12 @@ jobs:
         run: |
           bash infra/language/ensure-language-resource.sh
 
+      - name: Ensure Application Insights (observability)
+        env:
+          AZURE_OPENAI_ENDPOINT: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
+        run: |
+          bash infra/monitoring/ensure-app-insights.sh
+
       - name: Login to ACR
         run: |
           az acr login --name ${{ secrets.ACR_NAME }}
@@ -49,6 +55,7 @@ jobs:
       - name: Build Docker Image
         run: |
           docker build \
+            --build-arg APP_VERSION=${{ github.sha }} \
             -t ${{ secrets.ACR_LOGIN_SERVER }}/invint:latest .
 
       - name: Push Docker Image
@@ -83,6 +90,7 @@ jobs:
             --from-literal=POSTGRES_PASSWORD="${{ secrets.POSTGRES_PASSWORD }}" \
             --from-literal=AZURE_LANGUAGE_ENDPOINT="$AZURE_LANGUAGE_ENDPOINT" \
             --from-literal=AZURE_LANGUAGE_KEY="$AZURE_LANGUAGE_KEY" \
+            --from-literal=APPLICATIONINSIGHTS_CONNECTION_STRING="$APPLICATIONINSIGHTS_CONNECTION_STRING" \
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Deploy Application

@@ -9,7 +9,7 @@ The reference cards are in [`reference/`](reference/) (source: the
 | 1 | [RAG](#1-rag) | Give the LLM the right knowledge at answer time | Core of the platform | 🟡 Partial (hybrid search done; tuning needs evals) |
 | 2 | [Fine-tuning](#2-fine-tuning) | Teach the model how to behave | **Not adopted** (see below) | ⛔ Out of scope |
 | 3 | [Evals](#3-evals) | Know if the system works; improve it over time | Adopt | 🟡 Harness built; first baseline run pending |
-| 4 | [Observability](#4-observability) | Understand what happened; make it debuggable | Adopt | ❌ Missing (basic logs only) |
+| 4 | [Observability](#4-observability) | Understand what happened; make it debuggable | Adopt | 🟡 Tracing built; not yet running in Azure |
 | 5 | [Caching](#5-caching) | Faster and cheaper; avoid repeated work | Adopted | ✅ Done |
 | 6 | [User feedback loops](#6-user-feedback-loops) | Learn from real users | Adopt | ❌ Missing |
 | 7 | [Guardrails](#7-guardrails) | Control what the system may do; protect users and data | Adopt | 🟡 Partial (security gaps fixed; auth next) |
@@ -142,19 +142,27 @@ Golden data: the three reports in `data/` (Apple, Microsoft, Tesla 2024).
 
 Reference card: [`reference/04-observability.jpg`](reference/04-observability.jpg)
 
-**Doing**: `print` statements, cache hit/miss counters and prompt-cache token
-counts at `/api/cache/stats`.
+**Doing** (design: [`../low-level-architecture/observability.md`](../low-level-architecture/observability.md))
 
-**Not doing**: no request trace, no latency percentiles, no per-request cost,
-no record of which prompt/model/index version produced an answer, no
-retrieval signals (scores, chunks used).
+* OpenTelemetry with the Azure Monitor distro (GA), exporting to
+  Application Insights: one trace per request, with spans for PII
+  detection, retrieval and search, each model call, KPI extraction and
+  ingestion, plus every Azure dependency call.
+* Recorded: latency of every step, input/output/cached tokens, cost per
+  call and per request (once prices are set), prompt version, model
+  deployment and version, data version, app version (commit), retrieval
+  signals, cache hits, guardrail outcomes, errors.
+* `X-Trace-Id` on every response; a 500's error ID is on its trace.
+* No question, answer or document text in telemetry.
+* The deploy workflow creates Application Insights with a daily ingestion
+  cap that keeps it within the free allowance.
 
-**Plan**: OpenTelemetry tracing with one trace per request and spans for
-guardrails → cache → query embedding → retrieval → rerank → LLM → output
-check, exported to Azure Monitor / Application Insights. Record: latency
-(p50/p95/p99), input/output/cached tokens and cost, prompt version, model
-deployment, data version, retrieved chunk IDs and scores, context size,
-errors. Return the trace ID with every answer so feedback links to it.
+**Not doing yet**
+
+* Not running in Azure until the first deploy.
+* No workbook or alerts yet (need real data and a baseline).
+* Chunk IDs and search scores are not recorded (retrieval returns text only).
+* Cost needs the deployment's prices in `LLM_PRICE_*_PER_1M`.
 
 ## 5. Caching
 

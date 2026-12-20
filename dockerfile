@@ -13,6 +13,10 @@ RUN uv pip install --system -r requirements.txt
 # Copy application code into the container
 COPY . /app
 
+# Commit the image was built from; shown in /health and on every trace.
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
+
 # Expose the port the app will run on
 EXPOSE 8000
 

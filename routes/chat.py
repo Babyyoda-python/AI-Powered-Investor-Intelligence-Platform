@@ -6,6 +6,8 @@ from cache.semantic_cache import SemanticCache
 from guardrails.inputs import validate_company, validate_question, validate_year
 from guardrails.pii import redact_pii
 from guardrails.prompts import wrap_documents
+from observability.tracing import prompt_version, set_attributes, span, text_fingerprint
+from cache.redis_client import data_version
 from llm.azure_openai import get_chat_completion
 from llm.embeddings import get_embeddings
 from vectorstore.azure_ai_search import AzureAISearchVectorStore, Retriever
@@ -68,7 +70,12 @@ def retrieve_contexts(question: str, company: str | None, year: int | None) -> l
         year=year,
         top_k=CHAT_TOP_K
     )
-    return [doc.page_content for doc in docs]
+    contexts = [doc.page_content for doc in docs]
+    set_attributes(**{
+        "invint.retrieval.chunks": len(contexts),
+        "invint.retrieval.context_chars": sum(len(c) for c in contexts),
+    })
+    return contexts
 
 
 def generate_answer(question: str, contexts: list[str]) -> str:
@@ -99,6 +106,17 @@ def chat(request: ChatRequest):
     question = pii.text
     notices = {"pii_redacted": pii.categories} if pii.categories else {}
 
+    # Observability (principle 4): what this request was, never its text.
+    set_attributes(**{
+        "invint.company": request.company,
+        "invint.year": request.year,
+        "invint.question.chars": len(question),
+        "invint.question.fingerprint": text_fingerprint(question),
+        "invint.pii.redacted": len(pii.categories),
+        "invint.prompt.version": prompt_version(CHAT_SYSTEM_PROMPT),
+        "invint.data.version": data_version(),
+    })
+
     # Layer 1: semantic cache. A near-identical question already answered
     # for the same company/year returns immediately, with no retrieval
     # and no LLM call.
@@ -108,6 +126,7 @@ def chat(request: ChatRequest):
         company=request.company,
         year=request.year
     )
+    set_attributes(**{"invint.cache.semantic_hit": bool(hit)})
     if hit:
         return {
             "answer": hit.answer,
@@ -119,8 +138,10 @@ def chat(request: ChatRequest):
             }
         }
 
-    contexts = retrieve_contexts(question, request.company, request.year)
+    with span("retrieval"):
+        contexts = retrieve_contexts(question, request.company, request.year)
     answer = generate_answer(question, contexts)
+    set_attributes(**{"invint.answer.chars": len(answer or "")})
 
     semantic_cache.store(
         question,

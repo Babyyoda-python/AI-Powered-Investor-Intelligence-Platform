@@ -35,6 +35,7 @@ import httpx
 
 from cache import redis_client
 from guardrails.inputs import InputRejected
+from observability.tracing import span
 
 logger = logging.getLogger("invint.guardrails")
 
@@ -111,7 +112,8 @@ def redact_pii(text: str) -> PiiResult:
     if not (s["enabled"] and s["endpoint"] and s["key"]) or not text:
         return PiiResult(text)
     try:
-        entities = _detect(text, s["endpoint"], s["key"])
+        with span("pii.detect"):
+            entities = _detect(text, s["endpoint"], s["key"])
     except (httpx.HTTPError, KeyError, ValueError, RuntimeError) as exc:
         redis_client.record("guardrails", "pii_check_failed")
         # The exception text never includes the question.
