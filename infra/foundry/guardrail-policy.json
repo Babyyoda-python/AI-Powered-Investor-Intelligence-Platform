@@ -1,0 +1,88 @@
+{
+  "properties": {
+    "basePolicyName": "Microsoft.DefaultV2",
+    "mode": "Default",
+    "contentFilters": [
+      {
+        "name": "Hate",
+        "source": "Prompt",
+        "severityThreshold": "Medium",
+        "blocking": true,
+        "enabled": true
+      },
+      {
+        "name": "Hate",
+        "source": "Completion",
+        "severityThreshold": "Medium",
+        "blocking": true,
+        "enabled": true
+      },
+      {
+        "name": "Sexual",
+        "source": "Prompt",
+        "severityThreshold": "Medium",
+        "blocking": true,
+        "enabled": true
+      },
+      {
+        "name": "Sexual",
+        "source": "Completion",
+        "severityThreshold": "Medium",
+        "blocking": true,
+        "enabled": true
+      },
+      {
+        "name": "Violence",
+        "source": "Prompt",
+        "severityThreshold": "Medium",
+        "blocking": true,
+        "enabled": true
+      },
+      {
+        "name": "Violence",
+        "source": "Completion",
+        "severityThreshold": "Medium",
+        "blocking": true,
+        "enabled": true
+      },
+      {
+        "name": "Selfharm",
+        "source": "Prompt",
+        "severityThreshold": "Medium",
+        "blocking": true,
+        "enabled": true
+      },
+      {
+        "name": "Selfharm",
+        "source": "Completion",
+        "severityThreshold": "Medium",
+        "blocking": true,
+        "enabled": true
+      },
+      {
+        "name": "Jailbreak",
+        "source": "Prompt",
+        "blocking": true,
+        "enabled": true
+      },
+      {
+        "name": "Indirect Attack",
+        "source": "Prompt",
+        "blocking": true,
+        "enabled": true
+      },
+      {
+        "name": "Protected Material Text",
+        "source": "Completion",
+        "blocking": true,
+        "enabled": true
+      },
+      {
+        "name": "Protected Material Code",
+        "source": "Completion",
+        "blocking": true,
+        "enabled": true
+      }
+    ]
+  }
+}

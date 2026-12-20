@@ -21,6 +21,15 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
+      - name: Apply Foundry Guardrail Policy
+        # GA content filters + Prompt Shields (user and document attacks)
+        # on the chat deployment. See infra/foundry/guardrail-policy.json.
+        env:
+          AZURE_OPENAI_ENDPOINT: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
+          AZURE_OPENAI_CHAT_DEPLOYMENT: ${{ secrets.AZURE_OPENAI_CHAT_DEPLOYMENT }}
+        run: |
+          bash infra/foundry/apply-guardrail-policy.sh
+
       - name: Login to ACR
         run: |
           az acr login --name ${{ secrets.ACR_NAME }}

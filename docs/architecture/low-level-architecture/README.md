@@ -6,7 +6,7 @@ Detailed designs that implement the principles in
 | Document | Principle | Status |
 |---|---|---|
 | [`caching.md`](caching.md) | 5 · Caching | Implemented |
-| [`guardrails.md`](guardrails.md) | 7 · Guardrails | Input, upload, output and error guardrails implemented; authentication and content safety next |
+| [`guardrails.md`](guardrails.md) | 7 · Guardrails | Input, upload, output and error guardrails, plus the Azure AI Foundry deployment guardrail (GA only); authentication next |
 
 ## Diagrams
 

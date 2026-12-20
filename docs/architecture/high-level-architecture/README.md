@@ -193,20 +193,28 @@ Reference card: [`reference/07-guardrails.jpg`](reference/07-guardrails.jpg)
 * Output: extracted KPIs normalised and bounded before saving; model text is
   escaped in the dashboard (stored XSS via a crafted PDF closed).
 * Errors: generic message with an error ID; details only in server logs.
-* Azure OpenAI's built-in content filtering on model calls.
+* Azure AI Foundry deployment guardrail (GA features only), defined in code:
+  harm filters, Prompt Shields for jailbreaks **and** document attacks in
+  retrieved text (off by default, enabled by our policy), protected
+  material. A block returns a clear 400 instead of a 500. Applied by the
+  manual deploy workflow; not yet applied to Azure.
 
 **Not doing yet**
 
 * No authentication or authorisation on any endpoint, including upload.
-* No dedicated prompt-injection or PII detection.
-* No grounding check on chat answers; no KPI plausibility rules.
+* No PII detection (Foundry's PII filter is preview; Azure AI Language is
+  the GA option if needed).
+* No grounding check on chat answers (Foundry groundedness is preview; ours
+  comes with evals); no KPI plausibility rules.
+* Not using AWS Bedrock Guardrails: Foundry's guardrail runs inside the
+  model call with no extra API.
 
 **Plan**:
 
 | Layer | Checks |
 |---|---|
-| Input | Authentication (Microsoft Entra ID), roles for upload vs. read, PDF-only + size limit + safe filenames, validated company/year, prompt-injection screening (Azure AI Content Safety Prompt Shields), PII check on questions |
-| Output | Schema validation (have), grounding check against retrieved chunks, content safety, generic error messages |
+| Input | Authentication (Microsoft Entra ID), roles for upload vs. read, PDF-only + size limit + safe filenames, validated company/year, prompt-injection screening (Foundry Prompt Shields, have), PII check on questions (GA option only) |
+| Output | Schema validation (have), grounding check against retrieved chunks (own judge), content safety (Foundry filters, have), generic error messages (have) |
 | Business rules | The model never writes data directly: extracted KPIs are validated (types, plausible ranges) before saving; low-confidence extractions are flagged for human review |
 
 Key principle from the card: the model proposes, the application decides.
