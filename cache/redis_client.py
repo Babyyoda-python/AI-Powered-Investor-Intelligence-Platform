@@ -122,6 +122,11 @@ def bump_data_version() -> int:
 # ---------------------------------------------------------------------------
 
 def record(layer: str, outcome: str, amount: int = 1) -> None:
+    # Every cache, retrieval and guardrail outcome also goes on the current
+    # request's trace (principle 4). Token counts have their own attributes.
+    if layer != "prompt":
+        from observability.tracing import record_event
+        record_event(layer, outcome, amount)
     client = get_redis()
     if client is None or amount <= 0:
         return

@@ -4,6 +4,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from cache.redis_client import bump_data_version
+from observability.tracing import span
 from llm.embeddings import get_embeddings
 from ingestion.pdf_to_markdown import PDFToMarkdownConverter
 from ingestion.semantic_chunker import chunk_markdown
@@ -44,48 +45,49 @@ def ingest_document(
     """
     Ingest a single PDF document.
     """
-    pdf_file = Path(pdf_path)
+    with span("ingest.document", **{"invint.source_file": Path(pdf_path).name}):
+        pdf_file = Path(pdf_path)
 
-    company, year = parse_company_year(pdf_file)
-    print(f"Ingesting {pdf_file.name} as company={company!r}, year={year!r}")
+        company, year = parse_company_year(pdf_file)
+        print(f"Ingesting {pdf_file.name} as company={company!r}, year={year!r}")
 
-    converter = PDFToMarkdownConverter()
+        converter = PDFToMarkdownConverter()
 
-    markdown_file = converter.convert_pdf(
-        pdf_path=pdf_path,
-        output_dir="data/markdown"
-    )
+        markdown_file = converter.convert_pdf(
+            pdf_path=pdf_path,
+            output_dir="data/markdown"
+        )
 
-    chunks = chunk_markdown(
-        markdown_file=markdown_file,
-        embeddings=embeddings
-    )
+        chunks = chunk_markdown(
+            markdown_file=markdown_file,
+            embeddings=embeddings
+        )
 
-    print(f"Generated {len(chunks)} chunks for {pdf_file.name}")
+        print(f"Generated {len(chunks)} chunks for {pdf_file.name}")
 
-    vector_store.upload_chunks(
-        chunks=chunks, 
-        embeddings=embeddings,
-        company=company,
-        year=year,
-        source_file=pdf_file.name
-    )
+        vector_store.upload_chunks(
+            chunks=chunks, 
+            embeddings=embeddings,
+            company=company,
+            year=year,
+            source_file=pdf_file.name
+        )
 
-    # New content is indexed: bump the data version so cached chat answers
-    # (layer 1) and cached retrieval/KPI results (layer 3) are not served
-    # stale. Done before KPI extraction so it reads the new chunks.
-    bump_data_version()
+        # New content is indexed: bump the data version so cached chat answers
+        # (layer 1) and cached retrieval/KPI results (layer 3) are not served
+        # stale. Done before KPI extraction so it reads the new chunks.
+        bump_data_version()
 
-    # Extract financial metrics using the newly ingested data
-    metrics = extract_financial_metrics(
-        retriever=Retriever(vector_store.client, embeddings=embeddings),
-        company=company,
-        year=int(year) if year.isdigit() else None
-    )
+        # Extract financial metrics using the newly ingested data
+        metrics = extract_financial_metrics(
+            retriever=Retriever(vector_store.client, embeddings=embeddings),
+            company=company,
+            year=int(year) if year.isdigit() else None
+        )
 
-    # Persist metrics to PostgreSQL
-    if metrics:
-        save_metrics(company=company, year=int(year) if str(year).isdigit() else None, metrics=metrics)
+        # Persist metrics to PostgreSQL
+        if metrics:
+            save_metrics(company=company, year=int(year) if str(year).isdigit() else None, metrics=metrics)
 
 
 def ingest_directory(input_dir: str) -> None:
