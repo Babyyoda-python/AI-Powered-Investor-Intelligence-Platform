@@ -11,6 +11,7 @@ import openai
 
 from cache import redis_client
 from cache.config import settings as cache_settings
+from guardrails import content_filter
 
 logger = logging.getLogger(__name__)
 
@@ -78,15 +79,22 @@ def get_chat_completion(
         The answer text.
     """
     model = model or os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT")
-    response = get_openai_client().chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ],
-        **_prompt_cache_kwargs()
-    )
+    try:
+        response = get_openai_client().chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            **_prompt_cache_kwargs()
+        )
+    except openai.BadRequestError as exc:
+        # Layer 7: the deployment guardrail blocked the prompt.
+        if content_filter.is_content_filter_error(exc):
+            raise content_filter.from_prompt_error(exc) from exc
+        raise
     _record_prompt_cache_usage(response)
+    content_filter.check_response(response)
     return response.choices[0].message.content
 
 
@@ -145,17 +153,29 @@ def get_structured_completion(
 
         return response.choices[0].message.parsed
 
+    except openai.ContentFilterFinishReasonError as exc:
+        # Layer 7: the deployment guardrail withheld the answer.
+        raise content_filter.blocked("answer", []) from exc
+
     except openai.BadRequestError as exc:
+        if content_filter.is_content_filter_error(exc):
+            raise content_filter.from_prompt_error(exc) from exc
         # Fallback: some Azure deployments/models don't support structured outputs.
         # Request a JSON-only response and parse it with pydantic.
         msg = str(exc)
         if "response_format" in msg or "json_schema" in msg or "Structured Outputs" in msg:
-            fallback = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                **_prompt_cache_kwargs()
-            )
+            try:
+                fallback = client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    **_prompt_cache_kwargs()
+                )
+            except openai.BadRequestError as fallback_exc:
+                if content_filter.is_content_filter_error(fallback_exc):
+                    raise content_filter.from_prompt_error(fallback_exc) from fallback_exc
+                raise
             _record_prompt_cache_usage(fallback)
+            content_filter.check_response(fallback)
 
             text = fallback.choices[0].message.content
             print("[debug] Fallback raw text response:\n", text)

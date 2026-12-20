@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from cache.config import settings as cache_settings
 from cache.tool_cache import tool_cache
+from guardrails.inputs import odata_string, validate_company, validate_year
 
 
 class AzureAISearchVectorStore:
@@ -79,9 +80,13 @@ def search_chunks(
     """
     filter_expr = None
     if company and year:
+        # Guardrail: validate, then quote with OData escaping, so user input
+        # can never change the filter's meaning (filter injection).
+        company = validate_company(company)
+        year = validate_year(year)
         filter_expr = (
-            f"company eq '{company}' "
-            f"and year eq '{year}'"
+            f"company eq {odata_string(company)} "
+            f"and year eq {odata_string(year)}"
         )
     results = (
         client.search(

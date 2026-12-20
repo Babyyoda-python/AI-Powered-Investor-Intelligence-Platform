@@ -1,4 +1,3 @@
-import asyncio
 import dataclasses
 
 import pytest
@@ -145,7 +144,7 @@ def test_chat_route_uses_all_layers(redis_conn, fake_embeddings, monkeypatch):
 
     def fake_llm(system_prompt, user_prompt):
         llm_calls.append(user_prompt)
-        assert user_prompt.index("Context:") < user_prompt.index("User Question:")
+        assert user_prompt.index("<documents>") < user_prompt.index("User Question:")
         return "Apple's 2024 revenue was $391B."
 
     monkeypatch.setattr(chat, "AzureAISearchVectorStore", FakeStore)
@@ -156,18 +155,18 @@ def test_chat_route_uses_all_layers(redis_conn, fake_embeddings, monkeypatch):
     fake_embeddings.aliases[paraphrase] = (q, 0.01)
     req = chat.ChatRequest(question=q, company="Apple", year=2024)
 
-    first = asyncio.run(chat.chat(req))
+    first = chat.chat(req)
     assert first["cache"]["semantic_hit"] is False
     assert len(searches) == 1 and len(llm_calls) == 1
 
-    second = asyncio.run(chat.chat(chat.ChatRequest(question=paraphrase, company="Apple", year=2024)))
+    second = chat.chat(chat.ChatRequest(question=paraphrase, company="Apple", year=2024))
     assert second["cache"]["semantic_hit"] is True
     assert second["answer"] == first["answer"]
     assert len(searches) == 1 and len(llm_calls) == 1  # whole pipeline skipped
 
     # Same question for another company: semantic miss, retrieval runs once,
     # then layer 3 serves the repeated retrieval for a new phrasing.
-    asyncio.run(chat.chat(chat.ChatRequest(question=q, company="Tesla", year=2024)))
+    chat.chat(chat.ChatRequest(question=q, company="Tesla", year=2024))
     assert len(searches) == 2 and len(llm_calls) == 2
 
     stats = redis_client.stats()

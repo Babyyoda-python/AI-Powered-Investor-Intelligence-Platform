@@ -12,7 +12,7 @@ The reference cards are in [`reference/`](reference/) (source: the
 | 4 | [Observability](#4-observability) | Understand what happened; make it debuggable | Adopt | ❌ Missing (basic logs only) |
 | 5 | [Caching](#5-caching) | Faster and cheaper; avoid repeated work | Adopted | ✅ Done |
 | 6 | [User feedback loops](#6-user-feedback-loops) | Learn from real users | Adopt | ❌ Missing |
-| 7 | [Guardrails](#7-guardrails) | Control what the system may do; protect users and data | Adopt | ❌ Missing (security gaps) |
+| 7 | [Guardrails](#7-guardrails) | Control what the system may do; protect users and data | Adopt | 🟡 Partial (security gaps fixed; auth next) |
 
 Low-level designs for each principle live in
 [`../low-level-architecture/`](../low-level-architecture/).
@@ -183,26 +183,38 @@ Reference card: [`reference/06-user-feedback-loops.jpg`](reference/06-user-feedb
 
 Reference card: [`reference/07-guardrails.jpg`](reference/07-guardrails.jpg)
 
-**Doing**: Pydantic validation of KPI output; Azure OpenAI's built-in
-content filtering on model calls.
+**Doing** (design: [`../low-level-architecture/guardrails.md`](../low-level-architecture/guardrails.md))
 
-**Not doing (several are security gaps)**:
+* Input validation for questions, company and year, with readable 400 errors.
+* Uploads: PDF signature check, size limit, safe `YYYY_Company.pdf` names
+  inside the upload folder (path traversal closed), atomic writes.
+* Search filters: values validated and OData-quoted (filter injection closed).
+* Prompt hardening: retrieved report text is marked as untrusted data.
+* Output: extracted KPIs normalised and bounded before saving; model text is
+  escaped in the dashboard (stored XSS via a crafted PDF closed).
+* Errors: generic message with an error ID; details only in server logs.
+* Azure AI Foundry deployment guardrail (GA features only), defined in code:
+  harm filters, Prompt Shields for jailbreaks **and** document attacks in
+  retrieved text (off by default, enabled by our policy), protected
+  material. A block returns a clear 400 instead of a 500. Applied by the
+  manual deploy workflow; not yet applied to Azure.
+
+**Not doing yet**
 
 * No authentication or authorisation on any endpoint, including upload.
-* Upload accepts any file type and size, and uses the client's filename
-  directly in the save path (path traversal risk).
-* `company` / `year` are inserted into the Azure AI Search filter string
-  unescaped (filter injection).
-* Internal error messages are returned to the client.
-* No prompt-injection check on questions or on text inside uploaded reports.
-* No output check that chat answers are grounded in the retrieved context.
+* No PII detection (Foundry's PII filter is preview; Azure AI Language is
+  the GA option if needed).
+* No grounding check on chat answers (Foundry groundedness is preview; ours
+  comes with evals); no KPI plausibility rules.
+* Not using AWS Bedrock Guardrails: Foundry's guardrail runs inside the
+  model call with no extra API.
 
 **Plan**:
 
 | Layer | Checks |
 |---|---|
-| Input | Authentication (Microsoft Entra ID), roles for upload vs. read, PDF-only + size limit + safe filenames, validated company/year, prompt-injection screening (Azure AI Content Safety Prompt Shields), PII check on questions |
-| Output | Schema validation (have), grounding check against retrieved chunks, content safety, generic error messages |
+| Input | Authentication (Microsoft Entra ID), roles for upload vs. read, PDF-only + size limit + safe filenames, validated company/year, prompt-injection screening (Foundry Prompt Shields, have), PII check on questions (GA option only) |
+| Output | Schema validation (have), grounding check against retrieved chunks (own judge), content safety (Foundry filters, have), generic error messages (have) |
 | Business rules | The model never writes data directly: extracted KPIs are validated (types, plausible ranges) before saving; low-confidence extractions are flagged for human review |
 
 Key principle from the card: the model proposes, the application decides.

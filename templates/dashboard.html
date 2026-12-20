@@ -441,14 +441,14 @@
 <script>
     const companyData = {
         {% for row in metrics %}
-            "{{ row.company }}": {
-                "year": "{{ row.year }}",
-                "revenue": "{{ row.revenue }}",
-                "net_income": "{{ row.net_income }}",
-                "operating_income": "{{ row.operating_income }}",
-                "cash_flow": "{{ row.cash_flow }}",
-                "total_assets": "{{ row.total_assets }}",
-                "total_liabilities": "{{ row.total_liabilities }}",
+            {{ row.company | string | tojson }}: {
+                "year": {{ row.year | string | tojson }},
+                "revenue": {{ (row.revenue or '') | string | tojson }},
+                "net_income": {{ (row.net_income or '') | string | tojson }},
+                "operating_income": {{ (row.operating_income or '') | string | tojson }},
+                "cash_flow": {{ (row.cash_flow or '') | string | tojson }},
+                "total_assets": {{ (row.total_assets or '') | string | tojson }},
+                "total_liabilities": {{ (row.total_liabilities or '') | string | tojson }},
                 "growth_drivers": {{ (row.growth_drivers or '').split('\n') | tojson }},
                 "risk_factors": {{ (row.risk_factors or '').split('\n') | tojson }}
             },
@@ -619,7 +619,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 progressContainer.style.display = 'none';
                 try {
                     const res = JSON.parse(xhr.responseText);
-                    showToast('Ingestion Failed', res.message || 'Error processing report.', 'error');
+                    showToast('Ingestion Failed', res.detail || res.message || 'Error processing report.', 'error');
                 } catch(e) {
                     showToast('Ingestion Failed', 'Internal server error occurred.', 'error');
                 }
@@ -669,7 +669,7 @@ function switchCompany(companyName) {
                 <div class="qual-item-icon driver-item-icon">
                     <svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke="currentColor"/></svg>
                 </div>
-                <div>${driver}</div>
+                <div>${escapeHtml(driver)}</div>
             `;
             driversList.appendChild(item);
         });
@@ -692,7 +692,7 @@ function switchCompany(companyName) {
                 <div class="qual-item-icon risk-item-icon">
                     <svg viewBox="0 0 24 24"><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" stroke="currentColor"/></svg>
                 </div>
-                <div>${risk}</div>
+                <div>${escapeHtml(risk)}</div>
             `;
             risksList.appendChild(item);
         });
@@ -847,8 +847,8 @@ function showToast(title, message, type = 'success') {
     toast.innerHTML = `
         <div class="toast-icon">${icon}</div>
         <div class="toast-content">
-            <div class="toast-title">${title}</div>
-            <div class="toast-message">${message}</div>
+            <div class="toast-title">${escapeHtml(title)}</div>
+            <div class="toast-message">${escapeHtml(message)}</div>
         </div>
         <div class="toast-close" onclick="this.parentElement.remove()">
             <svg viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke="currentColor"/></svg>
