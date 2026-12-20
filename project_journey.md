@@ -333,7 +333,7 @@ Layers:
 Details:
 
 ```text
-docs/caching-architecture.md
+docs/architecture/low-level-architecture/caching.md
 ```
 
 ---

@@ -1,0 +1,18 @@
+# Low-Level Architecture
+
+Detailed designs that implement the principles in
+[`../high-level-architecture/`](../high-level-architecture/).
+
+| Document | Principle | Status |
+|---|---|---|
+| [`caching.md`](caching.md) | 5 · Caching | Implemented |
+
+## Diagrams
+
+| File | Open with | Shows |
+|---|---|---|
+| [`diagrams/Physical-architecture.drawio`](diagrams/Physical-architecture.drawio) | [draw.io](https://app.diagrams.net) | Azure deployment: AKS (app + Redis), PostgreSQL, AI Search, OpenAI |
+| [`diagrams/Logical Arch & Notes.excalidraw`](<diagrams/Logical Arch & Notes.excalidraw>) | [Excalidraw](https://excalidraw.com) | Logical data flow (ingestion, RAG, KPI extraction, caching) and design notes |
+
+New low-level designs (guardrails, RAG retrieval, evals, observability,
+feedback) are added here as each principle is implemented.

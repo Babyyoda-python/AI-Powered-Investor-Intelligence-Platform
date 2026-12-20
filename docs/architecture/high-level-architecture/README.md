@@ -1,0 +1,220 @@
+# High-Level Architecture: AI system principles
+
+The platform is designed around seven principles for production AI systems.
+The reference cards are in [`reference/`](reference/) (source: the
+"deadlockdreams" series on Instagram, kept here as a design checklist).
+
+| # | Principle | Goal | Decision for this project | Status |
+|---|---|---|---|---|
+| 1 | [RAG](#1-rag) | Give the LLM the right knowledge at answer time | Core of the platform | 🟡 Partial |
+| 2 | [Fine-tuning](#2-fine-tuning) | Teach the model how to behave | **Not adopted** (see below) | ⛔ Out of scope |
+| 3 | [Evals](#3-evals) | Know if the system works; improve it over time | Adopt | ❌ Missing |
+| 4 | [Observability](#4-observability) | Understand what happened; make it debuggable | Adopt | ❌ Missing (basic logs only) |
+| 5 | [Caching](#5-caching) | Faster and cheaper; avoid repeated work | Adopted | ✅ Done |
+| 6 | [User feedback loops](#6-user-feedback-loops) | Learn from real users | Adopt | ❌ Missing |
+| 7 | [Guardrails](#7-guardrails) | Control what the system may do; protect users and data | Adopt | ❌ Missing (security gaps) |
+
+Low-level designs for each principle live in
+[`../low-level-architecture/`](../low-level-architecture/).
+
+## Target architecture
+
+```mermaid
+flowchart TB
+    U[Investor / Analyst] --> IG
+
+    subgraph REQ [Request path]
+        direction LR
+        IG["7 · Input guardrails<br/>auth, file + input validation,<br/>prompt-injection check"]
+        SC{"5 · Semantic<br/>cache"}
+        RAG["1 · RAG<br/>hybrid search + rerank<br/>company / year filters"]
+        LLM["Azure OpenAI<br/>5 · prompt cache<br/>structured outputs"]
+        OG["7 · Output guardrails<br/>schema + grounding check"]
+        IG --> SC
+        SC -- miss --> RAG --> LLM --> OG
+        SC -- hit --> OG
+    end
+
+    OG --> R[Answer / KPIs]
+    R --> FB
+
+    subgraph LOOP [Improve loop]
+        direction LR
+        FB["6 · Feedback<br/>👍 👎, corrections"] --> INV[Investigate<br/>via traces] --> EV["3 · Evals<br/>golden KPIs, RAG Q&A,<br/>regression suite in CI"] --> FIX[Fix retrieval /<br/>prompt / data]
+    end
+
+    FIX -. improves .-> RAG
+
+    OBS[["4 · Observability: one trace per request; latency, tokens, cost,<br/>retrieval signals, prompt / model / data versions"]]
+    REQ -.- OBS
+```
+
+---
+
+## 1. RAG
+
+Reference card: [`reference/01-rag.jpg`](reference/01-rag.jpg)
+
+**Doing**
+
+* Ingest and index: PDF → Markdown (PyMuPDF4LLM) → semantic chunking →
+  Azure OpenAI embeddings → Azure AI Search, with `company`, `year`,
+  `source_file` metadata (`ingestion/`, `vectorstore/`).
+* Query and answer: retrieve chunks, build a context prompt, answer with
+  Azure OpenAI (`routes/chat.py`); KPI extraction over the same index
+  (`rag/kpi_extractor_rag.py`).
+
+**Not doing**
+
+* **Retrieval ignores the vectors.** Chunks are embedded at ingestion, but
+  chat and KPI retrieval run keyword search only (`search_text`). No vector
+  or hybrid search, so the embeddings are paid for and unused at query time.
+* **No reranking.** Top 20 chunks go straight into the prompt (the card's
+  "too much context confuses the LLM" failure).
+* **Re-ingesting duplicates a report.** Chunks get random IDs, so uploading
+  the same report again adds a second copy instead of replacing it ("keep
+  docs updated to avoid stale context").
+* Filters apply only when both company and year are given.
+
+**Plan**: hybrid search (keyword + vector) with Azure AI Search's semantic
+ranker, smaller tuned top-k, deterministic chunk IDs with replace-on-reingest,
+independent company and year filters.
+
+## 2. Fine-tuning
+
+Reference card: [`reference/02-fine-tuning.jpg`](reference/02-fine-tuning.jpg)
+
+**Decision: not adopted.** Agreed with the cost concern, and the use case
+does not need it:
+
+* **What it is:** Azure OpenAI fine-tuning trains a private copy of a base
+  model on our examples. It does not retrain the shared model, but we pay for
+  the training run and then, on a standard deployment, **an hourly hosting
+  charge for the fine-tuned model, even when idle**, on top of usage. Check
+  current Azure pricing for the exact rates and tiers. That standing cost is the main
+  reason to avoid it for a project at this stage.
+* **Wrong tool for our problem:** our knowledge is annual reports that change
+  every year. The card's own "common mistake" applies: fine-tuning because the
+  model doesn't know changing information; use RAG instead.
+* **Behaviour needs are already met:** consistent output format (KPI JSON) is
+  handled by structured outputs and Pydantic models; style and tone by the
+  system prompt.
+
+**Cheaper alternatives, in order**: better retrieval (section 1), few-shot
+examples in the system prompt (they sit in the cached prefix, so they are
+cheap), structured outputs. **Revisit only if** evals (section 3) show a
+persistent extraction or formatting error that prompts and retrieval cannot
+fix; then try LoRA/PEFT-style fine-tuning on a small model, measured against
+the eval suite.
+
+## 3. Evals
+
+Reference card: [`reference/03-evals.jpg`](reference/03-evals.jpg)
+
+**Doing**: unit tests for the cache layers only (`tests/`). Nothing measures
+answer or extraction quality.
+
+**Not doing**: no tasks, graders, harness or suite.
+
+**Plan**, using the card's framework:
+
+| Concept | In this project |
+|---|---|
+| Task | A question or KPI extraction for a company/year, with success criteria |
+| Trial / pass@k | Run each task k times; report pass@k and pass^k (LLMs are non-deterministic) |
+| Code-based graders | KPI values vs. the figures in the 10-Ks (exact / normalised numeric match), JSON schema validity, retrieved-chunk recall |
+| Model-based graders | LLM-as-judge with a rubric for chat answers: grounded in context, correct, says "not enough data" when it should |
+| Human graders | Review a sample of hard cases and to calibrate the LLM judge |
+| Capability suite | Hard multi-hop questions; drives improvement |
+| Regression suite | Known-good KPIs and answers; runs in CI on every PR, should stay near 100% |
+
+Golden data: the three reports in `data/` (Apple, Microsoft, Tesla 2024).
+
+## 4. Observability
+
+Reference card: [`reference/04-observability.jpg`](reference/04-observability.jpg)
+
+**Doing**: `print` statements, cache hit/miss counters and prompt-cache token
+counts at `/api/cache/stats`.
+
+**Not doing**: no request trace, no latency percentiles, no per-request cost,
+no record of which prompt/model/index version produced an answer, no
+retrieval signals (scores, chunks used).
+
+**Plan**: OpenTelemetry tracing with one trace per request and spans for
+guardrails → cache → query embedding → retrieval → rerank → LLM → output
+check, exported to Azure Monitor / Application Insights. Record: latency
+(p50/p95/p99), input/output/cached tokens and cost, prompt version, model
+deployment, data version, retrieved chunk IDs and scores, context size,
+errors. Return the trace ID with every answer so feedback links to it.
+
+## 5. Caching
+
+Reference card: [`reference/05-caching.jpg`](reference/05-caching.jpg)
+
+**Doing (complete)**: Redis 8 semantic cache, Azure OpenAI prompt caching,
+retrieval and KPI result caching, embedding cache. Invalidation, the card's
+"hard part", is handled by a data version bumped on every ingest, so cached
+answers never outlive the documents they came from (freshness over speed).
+Details: [`../low-level-architecture/caching.md`](../low-level-architecture/caching.md).
+
+**Follow-ups tied to other principles**: a 👎 on a cached answer should evict
+it (section 6); cache hit rates belong in the observability dashboards
+(section 4).
+
+## 6. User feedback loops
+
+Reference card: [`reference/06-user-feedback-loops.jpg`](reference/06-user-feedback-loops.jpg)
+
+**Doing**: nothing.
+
+**Plan**:
+
+* Capture 👍/👎 with an optional comment and correction on every chat answer
+  and KPI, stored in PostgreSQL with the trace ID, question, answer, retrieved
+  chunks and versions.
+* Implicit signals: retries (same question rephrased), abandoned chats.
+* Feedback is not ground truth: triage 👎 into wrong answer, wrong retrieval,
+  missing data, or UX, using the trace.
+* Close the loop: every confirmed failure becomes a new eval case (section 3)
+  so it cannot regress; 👎 evicts the semantic-cache entry.
+
+## 7. Guardrails
+
+Reference card: [`reference/07-guardrails.jpg`](reference/07-guardrails.jpg)
+
+**Doing**: Pydantic validation of KPI output; Azure OpenAI's built-in
+content filtering on model calls.
+
+**Not doing (several are security gaps)**:
+
+* No authentication or authorisation on any endpoint, including upload.
+* Upload accepts any file type and size, and uses the client's filename
+  directly in the save path (path traversal risk).
+* `company` / `year` are inserted into the Azure AI Search filter string
+  unescaped (filter injection).
+* Internal error messages are returned to the client.
+* No prompt-injection check on questions or on text inside uploaded reports.
+* No output check that chat answers are grounded in the retrieved context.
+
+**Plan**:
+
+| Layer | Checks |
+|---|---|
+| Input | Authentication (Microsoft Entra ID), roles for upload vs. read, PDF-only + size limit + safe filenames, validated company/year, prompt-injection screening (Azure AI Content Safety Prompt Shields), PII check on questions |
+| Output | Schema validation (have), grounding check against retrieved chunks, content safety, generic error messages |
+| Business rules | The model never writes data directly: extracted KPIs are validated (types, plausible ranges) before saving; low-confidence extractions are flagged for human review |
+
+Key principle from the card: the model proposes, the application decides.
+
+---
+
+## Suggested order
+
+1. **Guardrails (security gaps)**: upload validation, filter escaping, error
+   handling, then authentication. Smallest changes, highest risk.
+2. **RAG quality**: hybrid search + reranking, idempotent ingestion.
+3. **Evals**: golden KPI suite + RAG Q&A suite, regression suite in CI. Needed
+   to prove step 2 helped.
+4. **Observability**: tracing, tokens/cost, versions.
+5. **Feedback loop**: 👍/👎 linked to traces, feeding evals and cache eviction.
