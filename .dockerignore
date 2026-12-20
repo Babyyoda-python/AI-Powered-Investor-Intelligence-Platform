@@ -20,3 +20,6 @@ venv/
 
 # Documentation
 *.md
+# Tests and local tooling
+tests/
+docker-compose.yml

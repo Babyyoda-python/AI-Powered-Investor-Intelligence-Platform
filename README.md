@@ -71,10 +71,31 @@ Create a `.env` file and configure all required environment variables before run
 
 ---
 
-### 6. Run the Application
+### 6. Start the Redis Cache (optional)
+
+The app uses Redis 8 for its four-layer cache. Without Redis it still runs, with caching switched off.
+
+```bash
+docker compose up -d redis
+```
+
+Cache settings (`REDIS_URL`, `SEMANTIC_CACHE_THRESHOLD`, TTLs) are listed in [docs/caching-architecture.md](docs/caching-architecture.md).
+
+---
+
+### 7. Run the Application
 
 ```bash
 python app.py
+```
+
+---
+
+### 8. Run the Tests
+
+```bash
+uv pip install -r requirements-dev.txt
+python -m pytest tests
 ```
 
 ---
@@ -88,6 +109,7 @@ python app.py
 * RAG-based Chatbot
 * PostgreSQL KPI Storage
 * Investor Insights Dashboard
+* Four-Layer Caching (semantic, prompt, tool output, embedding)
 * Production-Grade Modular Architecture
 
 ---
@@ -107,6 +129,13 @@ python app.py
 ### Database
 
 * Azure PostgreSQL
+
+### Caching
+
+* Redis 8 (semantic, tool output and embedding caches)
+* Azure OpenAI prompt caching
+
+See [docs/caching-architecture.md](docs/caching-architecture.md) for the design, configuration and monitoring endpoint (`/api/cache/stats`).
 
 ### Deployment
 

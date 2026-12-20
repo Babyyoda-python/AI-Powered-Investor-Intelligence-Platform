@@ -6,7 +6,15 @@ from dotenv import load_dotenv
 load_dotenv()
 import re
 import json
+import logging
 import openai
+
+from cache import redis_client
+from cache.config import settings as cache_settings
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_SYSTEM_PROMPT = "You are an expert financial analyst."
 
 
 def get_openai_client() -> AzureOpenAI:
@@ -23,18 +31,80 @@ def get_openai_client() -> AzureOpenAI:
     )
 
 
+# ---------------------------------------------------------------------------
+# Layer 2: prompt cache.
+#
+# Azure OpenAI caches prompt prefixes automatically once a prompt is 1,024
+# tokens or longer; cached input tokens are billed at a discount and are
+# faster. The cache only matches an identical *prefix*, so every prompt here
+# is ordered: static system instructions first, then the (usually large)
+# retrieved context, then the part that changes per request (the question).
+# We read `usage.prompt_tokens_details.cached_tokens` to report the hit rate.
+# ---------------------------------------------------------------------------
+
+def _prompt_cache_kwargs() -> dict:
+    """Optional routing hint so requests sharing a prefix reach the same cache."""
+    if cache_settings.prompt_cache_key:
+        return {"prompt_cache_key": cache_settings.prompt_cache_key}
+    return {}
+
+
+def _record_prompt_cache_usage(response) -> None:
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return
+    details = getattr(usage, "prompt_tokens_details", None)
+    cached = (getattr(details, "cached_tokens", 0) or 0) if details else 0
+    prompt_tokens = usage.prompt_tokens or 0
+    redis_client.record("prompt", "prompt_tokens", prompt_tokens)
+    redis_client.record("prompt", "cached_tokens", cached)
+    logger.info("LLM prompt tokens=%s cached=%s", prompt_tokens, cached)
+
+
+def get_chat_completion(
+    system_prompt: str,
+    user_prompt: str,
+    model: str | None = None
+) -> str:
+    """
+    Plain chat completion with a cache-friendly message order.
+
+    Args:
+        system_prompt: Static instructions (identical across requests).
+        user_prompt: Context followed by the question.
+        model: Azure OpenAI deployment name.
+
+    Returns:
+        The answer text.
+    """
+    model = model or os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT")
+    response = get_openai_client().chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt}
+        ],
+        **_prompt_cache_kwargs()
+    )
+    _record_prompt_cache_usage(response)
+    return response.choices[0].message.content
+
+
 def get_structured_completion(
     prompt: str,
     response_model: type[BaseModel],
-    model: str | None = None
+    model: str | None = None,
+    system_prompt: str = DEFAULT_SYSTEM_PROMPT
 ) -> BaseModel:
     """
     Generate structured output.
 
     Args:
-        prompt: Input prompt.
+        prompt: Input prompt (put request-specific details last).
         response_model: Pydantic response model.
         model: Azure OpenAI deployment name.
+        system_prompt: Static instructions, sent first so they form the
+            cacheable prompt prefix.
 
     Returns:
         Parsed response model.
@@ -48,7 +118,7 @@ def get_structured_completion(
     messages = [
         {
             "role": "system",
-            "content": "You are an expert financial analyst."
+            "content": system_prompt
         },
         {
             "role": "user",
@@ -61,8 +131,10 @@ def get_structured_completion(
         response = client.beta.chat.completions.parse(
             model=model,
             messages=messages,
-            response_format=response_model
+            response_format=response_model,
+            **_prompt_cache_kwargs()
         )
+        _record_prompt_cache_usage(response)
 
         # Debug: show structured parsed output
         try:
@@ -80,8 +152,10 @@ def get_structured_completion(
         if "response_format" in msg or "json_schema" in msg or "Structured Outputs" in msg:
             fallback = client.chat.completions.create(
                 model=model,
-                messages=messages
+                messages=messages,
+                **_prompt_cache_kwargs()
             )
+            _record_prompt_cache_usage(fallback)
 
             text = fallback.choices[0].message.content
             print("[debug] Fallback raw text response:\n", text)

@@ -2,19 +2,51 @@ import os
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from cache.semantic_cache import SemanticCache
+from llm.azure_openai import get_chat_completion
+from llm.embeddings import get_embeddings
 from vectorstore.azure_ai_search import AzureAISearchVectorStore, Retriever
-from llm.azure_openai import get_openai_client
 
 router = APIRouter()
+
+# Static instructions: sent first, identical on every request, so they form
+# the cacheable prompt prefix on Azure OpenAI (layer 2).
+CHAT_SYSTEM_PROMPT = (
+    "You are an expert financial analyst. Use the context from corporate "
+    "reports provided by the user to answer their question. If the context "
+    "does not contain relevant information, politely indicate that you do "
+    "not have enough data."
+)
+
 
 class ChatRequest(BaseModel):
     question: str
     company: str | None = None
     year: int | None = None
 
+
 @router.post("/chat")
 async def chat(request: ChatRequest):
     try:
+        # Layer 1: semantic cache. A near-identical question already answered
+        # for the same company/year returns immediately, with no retrieval
+        # and no LLM call.
+        semantic_cache = SemanticCache(get_embeddings())
+        hit = semantic_cache.lookup(
+            request.question,
+            company=request.company,
+            year=request.year
+        )
+        if hit:
+            return {
+                "answer": hit.answer,
+                "cache": {
+                    "semantic_hit": True,
+                    "matched_question": hit.matched_question,
+                    "similarity": round(hit.similarity, 4)
+                }
+            }
+
         # Initialize vector store and retriever
         vector_store = AzureAISearchVectorStore(
             endpoint=os.getenv("AZURE_SEARCH_ENDPOINT"),
@@ -23,8 +55,7 @@ async def chat(request: ChatRequest):
         )
         retriever = Retriever(vector_store.client)
 
-        # Retrieve relevant context
-        context = ""
+        # Retrieve relevant context (layer 3: cached in Redis)
         if request.company and request.year:
             docs = retriever.invoke(
                 query=request.question,
@@ -37,15 +68,20 @@ async def chat(request: ChatRequest):
             )
         context = "\n\n".join(doc.page_content for doc in docs)
 
-        # Build chat prompt – include retrieved context and the user question
-        prompt = f"You are an expert financial analyst. Use the following context from corporate reports to answer the user's question. If the context does not contain relevant information, politely indicate that you do not have enough data.\n\nContext:\n{context}\n\nUser Question: {request.question}\n\nAnswer:"
-
-        client = get_openai_client()
-        response = client.chat.completions.create(
-            model=os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT"),
-            messages=[{"role": "user", "content": prompt}]
+        # Context before the question keeps the longest possible shared
+        # prefix for the provider's prompt cache (layer 2).
+        user_prompt = f"Context:\n{context}\n\nUser Question: {request.question}\n\nAnswer:"
+        answer = get_chat_completion(
+            system_prompt=CHAT_SYSTEM_PROMPT,
+            user_prompt=user_prompt
         )
-        answer = response.choices[0].message.content
-        return {"answer": answer}
+
+        semantic_cache.store(
+            request.question,
+            answer,
+            company=request.company,
+            year=request.year
+        )
+        return {"answer": answer, "cache": {"semantic_hit": False}}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

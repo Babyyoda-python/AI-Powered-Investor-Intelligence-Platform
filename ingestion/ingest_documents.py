@@ -2,8 +2,9 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from langchain_openai import AzureOpenAIEmbeddings
 
+from cache.redis_client import bump_data_version
+from llm.embeddings import get_embeddings
 from ingestion.pdf_to_markdown import PDFToMarkdownConverter
 from ingestion.semantic_chunker import chunk_markdown
 from vectorstore.azure_ai_search import AzureAISearchVectorStore
@@ -70,6 +71,11 @@ def ingest_document(
         source_file=pdf_file.name
     )
 
+    # New content is indexed: bump the data version so cached chat answers
+    # (layer 1) and cached retrieval/KPI results (layer 3) are not served
+    # stale. Done before KPI extraction so it reads the new chunks.
+    bump_data_version()
+
     # Extract financial metrics using the newly ingested data
     metrics = extract_financial_metrics(
         retriever=Retriever(vector_store.client),
@@ -86,12 +92,7 @@ def ingest_directory(input_dir: str) -> None:
     """
     Ingest all PDFs from a directory.
     """
-    embeddings = AzureOpenAIEmbeddings(
-        model=os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT"),
-        azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
-        api_key=os.getenv("AZURE_OPENAI_API_KEY"),
-        api_version=os.getenv("AZURE_OPENAI_API_VERSION")
-    )
+    embeddings = get_embeddings()
 
     vector_store = AzureAISearchVectorStore(
         endpoint=os.getenv("AZURE_SEARCH_ENDPOINT"),
