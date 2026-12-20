@@ -50,6 +50,44 @@ class ChatRequest(BaseModel):
         return validate_year(value)
 
 
+def retrieve_contexts(question: str, company: str | None, year: int | None) -> list[str]:
+    """Retrieve the report chunks for a question.
+
+    Hybrid keyword + vector search, filtered by company and/or year
+    (principle 1; layer 3: cached in Redis). Also used by the evals.
+    """
+    vector_store = AzureAISearchVectorStore(
+        endpoint=os.getenv("AZURE_SEARCH_ENDPOINT"),
+        api_key=os.getenv("AZURE_SEARCH_API_KEY"),
+        index_name=os.getenv("AZURE_SEARCH_INDEX_NAME")
+    )
+    retriever = Retriever(vector_store.client, embeddings=get_embeddings())
+    docs = retriever.invoke(
+        query=question,
+        company=company,
+        year=year,
+        top_k=CHAT_TOP_K
+    )
+    return [doc.page_content for doc in docs]
+
+
+def generate_answer(question: str, contexts: list[str]) -> str:
+    """Answer a question from retrieved chunks. Also used by the evals."""
+    # Context before the question keeps the longest possible shared
+    # prefix for the provider's prompt cache (layer 2). The triple-quoted
+    # <documents> block is what Azure Prompt Shields scans for document
+    # (indirect) attacks (layer 7).
+    context = "\n\n".join(contexts)
+    user_prompt = (
+        f"{wrap_documents(context)}\n\n"
+        f"User Question: {question}\n\nAnswer:"
+    )
+    return get_chat_completion(
+        system_prompt=CHAT_SYSTEM_PROMPT,
+        user_prompt=user_prompt
+    )
+
+
 @router.post("/chat")
 def chat(request: ChatRequest):
     # Plain def: FastAPI runs it in a worker thread, so the blocking Azure
@@ -81,36 +119,8 @@ def chat(request: ChatRequest):
             }
         }
 
-    # Initialize vector store and retriever
-    vector_store = AzureAISearchVectorStore(
-        endpoint=os.getenv("AZURE_SEARCH_ENDPOINT"),
-        api_key=os.getenv("AZURE_SEARCH_API_KEY"),
-        index_name=os.getenv("AZURE_SEARCH_INDEX_NAME")
-    )
-    retriever = Retriever(vector_store.client, embeddings=get_embeddings())
-
-    # Retrieve relevant context: hybrid keyword + vector search, filtered
-    # by company and/or year (principle 1; layer 3: cached in Redis).
-    docs = retriever.invoke(
-        query=question,
-        company=request.company,
-        year=request.year,
-        top_k=CHAT_TOP_K
-    )
-    context = "\n\n".join(doc.page_content for doc in docs)
-
-    # Context before the question keeps the longest possible shared
-    # prefix for the provider's prompt cache (layer 2). The triple-quoted
-    # <documents> block is what Azure Prompt Shields scans for document
-    # (indirect) attacks (layer 7).
-    user_prompt = (
-        f"{wrap_documents(context)}\n\n"
-        f"User Question: {question}\n\nAnswer:"
-    )
-    answer = get_chat_completion(
-        system_prompt=CHAT_SYSTEM_PROMPT,
-        user_prompt=user_prompt
-    )
+    contexts = retrieve_contexts(question, request.company, request.year)
+    answer = generate_answer(question, contexts)
 
     semantic_cache.store(
         question,
