@@ -1,9 +1,9 @@
 name: Build and Deploy to AKS
 
+# Manual only: deploys run from the Actions tab ("Run workflow"), never
+# automatically on a push or merge to main.
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 jobs:
 
