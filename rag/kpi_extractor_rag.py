@@ -5,6 +5,7 @@ from pydantic import BaseModel, field_validator, Field
 
 from cache.config import settings as cache_settings
 from cache.tool_cache import tool_cache
+from guardrails.outputs import sanitize_metrics
 from llm.azure_openai import get_structured_completion
 from vectorstore.azure_ai_search import AzureAISearchVectorStore, Retriever
 
@@ -132,7 +133,9 @@ def extract_financial_metrics(
         system_prompt=KPI_SYSTEM_PROMPT
     )
 
-    return metrics.model_dump()
+    # Output guardrail: whatever the model returned, keep bounded strings
+    # and lists of strings only (the model proposes, the app decides).
+    return sanitize_metrics(metrics.model_dump())
 
 
 def main() -> None:

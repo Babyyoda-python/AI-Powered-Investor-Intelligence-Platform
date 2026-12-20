@@ -12,7 +12,7 @@ The reference cards are in [`reference/`](reference/) (source: the
 | 4 | [Observability](#4-observability) | Understand what happened; make it debuggable | Adopt | ❌ Missing (basic logs only) |
 | 5 | [Caching](#5-caching) | Faster and cheaper; avoid repeated work | Adopted | ✅ Done |
 | 6 | [User feedback loops](#6-user-feedback-loops) | Learn from real users | Adopt | ❌ Missing |
-| 7 | [Guardrails](#7-guardrails) | Control what the system may do; protect users and data | Adopt | ❌ Missing (security gaps) |
+| 7 | [Guardrails](#7-guardrails) | Control what the system may do; protect users and data | Adopt | 🟡 Partial (security gaps fixed; auth next) |
 
 Low-level designs for each principle live in
 [`../low-level-architecture/`](../low-level-architecture/).
@@ -183,19 +183,23 @@ Reference card: [`reference/06-user-feedback-loops.jpg`](reference/06-user-feedb
 
 Reference card: [`reference/07-guardrails.jpg`](reference/07-guardrails.jpg)
 
-**Doing**: Pydantic validation of KPI output; Azure OpenAI's built-in
-content filtering on model calls.
+**Doing** (design: [`../low-level-architecture/guardrails.md`](../low-level-architecture/guardrails.md))
 
-**Not doing (several are security gaps)**:
+* Input validation for questions, company and year, with readable 400 errors.
+* Uploads: PDF signature check, size limit, safe `YYYY_Company.pdf` names
+  inside the upload folder (path traversal closed), atomic writes.
+* Search filters: values validated and OData-quoted (filter injection closed).
+* Prompt hardening: retrieved report text is marked as untrusted data.
+* Output: extracted KPIs normalised and bounded before saving; model text is
+  escaped in the dashboard (stored XSS via a crafted PDF closed).
+* Errors: generic message with an error ID; details only in server logs.
+* Azure OpenAI's built-in content filtering on model calls.
+
+**Not doing yet**
 
 * No authentication or authorisation on any endpoint, including upload.
-* Upload accepts any file type and size, and uses the client's filename
-  directly in the save path (path traversal risk).
-* `company` / `year` are inserted into the Azure AI Search filter string
-  unescaped (filter injection).
-* Internal error messages are returned to the client.
-* No prompt-injection check on questions or on text inside uploaded reports.
-* No output check that chat answers are grounded in the retrieved context.
+* No dedicated prompt-injection or PII detection.
+* No grounding check on chat answers; no KPI plausibility rules.
 
 **Plan**:
 

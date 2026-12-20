@@ -12,6 +12,7 @@ from vectorstore.create_index import create_index
 from routes.ingestion import router as ingestion_router
 from routes.chat import router as chat_router
 from routes.cache import router as cache_router
+from guardrails.errors import register_error_handlers
 from cache.redis_client import get_redis
 from cache.config import settings as cache_settings
 
@@ -20,6 +21,10 @@ load_dotenv()
 app = FastAPI(
     title="AI-Powered Investor Intelligence Platform"
 )
+
+# Guardrails (layer 7): safe error responses with an error ID; details are
+# logged server-side only.
+register_error_handlers(app)
 
 
 @app.on_event("startup")

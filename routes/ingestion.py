@@ -1,49 +1,45 @@
-import shutil
-from fastapi import APIRouter, File, UploadFile
-from pathlib import Path
 import os
+
+from fastapi import APIRouter, File, UploadFile
+
+from guardrails.uploads import save_pdf_upload
+from ingestion.ingest_documents import ingest_document
 from llm.embeddings import get_embeddings
 from vectorstore.azure_ai_search import AzureAISearchVectorStore
-from ingestion.ingest_documents import ingest_document
 
 router = APIRouter()
 
+UPLOAD_DIR = "data/raw_pdfs"
+
 
 @router.post("/upload")
-async def upload_document(
+def upload_document(
     file: UploadFile = File(...)
 ):
-    upload_dir = Path("data/raw_pdfs")
-    upload_dir.mkdir(
-        parents=True,
-        exist_ok=True
+    # Plain def: FastAPI runs it in a worker thread, so the long-running
+    # ingestion does not block other requests.
+
+    # Input guardrails (layer 7): PDF signature, size limit and a safe
+    # <year>_<Company>.pdf name inside UPLOAD_DIR. Rejections return 400/413.
+    file_path = save_pdf_upload(file.file, file.filename, UPLOAD_DIR)
+
+    # Embeddings with the Redis embedding cache (layer 4)
+    embeddings = get_embeddings()
+
+    vector_store = AzureAISearchVectorStore(
+        endpoint=os.getenv("AZURE_SEARCH_ENDPOINT"),
+        api_key=os.getenv("AZURE_SEARCH_API_KEY"),
+        index_name=os.getenv("AZURE_SEARCH_INDEX_NAME")
     )
 
-    file_path = upload_dir / file.filename
-
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(
-            file.file,
-            buffer
-        )
-
-        # Initialize embeddings and vector store
-        # Embeddings with the Redis embedding cache (layer 4)
-        embeddings = get_embeddings()
-
-        vector_store = AzureAISearchVectorStore(
-            endpoint=os.getenv("AZURE_SEARCH_ENDPOINT"),
-            api_key=os.getenv("AZURE_SEARCH_API_KEY"),
-            index_name=os.getenv("AZURE_SEARCH_INDEX_NAME")
-        )
-
-        ingest_document(
-            pdf_path=str(file_path),
-            embeddings=embeddings,
-            vector_store=vector_store
-        )
+    # The file is fully written and closed before ingestion reads it.
+    ingest_document(
+        pdf_path=str(file_path),
+        embeddings=embeddings,
+        vector_store=vector_store
+    )
 
     return {
         "message": "Document uploaded successfully",
-        "file_name": file.filename
+        "file_name": file_path.name
     }
