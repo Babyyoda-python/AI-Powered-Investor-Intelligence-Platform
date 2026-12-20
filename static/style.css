@@ -1275,3 +1275,65 @@ body {
     padding-right: 14px;
     box-shadow: -4px 0 20px rgba(14, 165, 233, 0.4);
 }
+/* Answer feedback (thumbs up / down) */
+.feedback-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-color);
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.feedback-btn,
+.feedback-reason {
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 12px;
+    padding: 3px 9px;
+}
+
+.feedback-btn:hover,
+.feedback-reason:hover {
+    border-color: var(--border-hover);
+    color: var(--text-primary);
+}
+
+.feedback-btn.selected {
+    border-color: var(--accent-blue);
+    background: var(--accent-blue-bg);
+    color: var(--accent-blue);
+}
+
+.feedback-reason.selected {
+    border-color: var(--accent-red);
+    background: var(--accent-red-bg);
+    color: var(--accent-red);
+}
+
+.feedback-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+}
+
+.feedback-comment {
+    flex: 1 1 100%;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-primary);
+    font-size: 12px;
+    padding: 6px 8px;
+}
+
+.feedback-thanks {
+    color: var(--accent-green);
+}

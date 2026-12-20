@@ -35,6 +35,7 @@ class SemanticHit:
     answer: str
     matched_question: str
     similarity: float
+    key: str = ""  # Redis key of the cached entry, for eviction
 
 
 def _normalise(question: str) -> str:
@@ -110,15 +111,17 @@ class SemanticCache:
             similarity = 1.0 - float(doc.distance)
             if similarity >= settings.semantic_threshold:
                 redis_client.record("semantic", "hits")
-                return SemanticHit(answer=doc.answer, matched_question=doc.question, similarity=similarity)
+                return SemanticHit(answer=doc.answer, matched_question=doc.question,
+                                   similarity=similarity, key=doc.id)
 
         redis_client.record("semantic", "misses")
         return None
 
-    def store(self, question: str, answer: str, company: str | None = None, year: int | None = None) -> None:
+    def store(self, question: str, answer: str, company: str | None = None, year: int | None = None) -> str | None:
+        """Cache an answer. Returns the entry's key (for eviction), or None."""
         client = redis_client.get_redis() if settings.semantic_enabled else None
         if client is None or not answer:
-            return
+            return None
         try:
             question = _normalise(question)
             vector = self.embeddings.embed_query(question)  # served from the embedding cache
@@ -138,5 +141,25 @@ class SemanticCache:
             )
             if settings.semantic_ttl_seconds:
                 client.expire(entry_key, settings.semantic_ttl_seconds)
+            return entry_key
         except redis.RedisError as exc:
             redis_client.mark_unavailable(exc)
+            return None
+
+    @staticmethod
+    def evict(entry_key: str) -> bool:
+        """Remove one cached answer (used when a user marks it wrong).
+
+        Only keys under this cache's own prefix are deleted.
+        """
+        client = redis_client.get_redis()
+        if client is None or not entry_key or not entry_key.startswith(redis_client.key("sem") + ":"):
+            return False
+        try:
+            removed = bool(client.delete(entry_key))
+        except redis.RedisError as exc:
+            redis_client.mark_unavailable(exc)
+            return False
+        if removed:
+            redis_client.record("semantic", "evicted")
+        return removed

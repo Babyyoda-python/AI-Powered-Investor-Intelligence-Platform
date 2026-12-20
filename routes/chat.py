@@ -6,7 +6,9 @@ from cache.semantic_cache import SemanticCache
 from guardrails.inputs import validate_company, validate_question, validate_year
 from guardrails.pii import redact_pii
 from guardrails.prompts import wrap_documents
-from observability.tracing import prompt_version, set_attributes, span, text_fingerprint
+from feedback.answers import remember_answer
+from observability.setup import app_version
+from observability.tracing import current_trace_id, prompt_version, set_attributes, span, text_fingerprint
 from cache.redis_client import data_version
 from llm.azure_openai import get_chat_completion
 from llm.embeddings import get_embeddings
@@ -130,6 +132,7 @@ def chat(request: ChatRequest):
     if hit:
         return {
             "answer": hit.answer,
+            "answer_id": _remember(question, hit.answer, request, [], True, hit.key),
             **notices,
             "cache": {
                 "semantic_hit": True,
@@ -143,10 +146,28 @@ def chat(request: ChatRequest):
     answer = generate_answer(question, contexts)
     set_attributes(**{"invint.answer.chars": len(answer or "")})
 
-    semantic_cache.store(
+    cache_key = semantic_cache.store(
         question,
         answer,
         company=request.company,
         year=request.year
     )
-    return {"answer": answer, **notices, "cache": {"semantic_hit": False}}
+    answer_id = _remember(question, answer, request, contexts, False, cache_key)
+    return {"answer": answer, "answer_id": answer_id, **notices, "cache": {"semantic_hit": False}}
+
+
+def _remember(question, answer, request, contexts, semantic_hit, cache_key) -> str | None:
+    """Keep the answer's details for a while so it can be rated (principle 6)."""
+    return remember_answer({
+        "question": question,
+        "answer": answer,
+        "company": request.company,
+        "year": request.year,
+        "contexts": contexts,
+        "semantic_hit": semantic_hit,
+        "cache_key": cache_key,
+        "trace_id": current_trace_id(),
+        "prompt_version": prompt_version(CHAT_SYSTEM_PROMPT),
+        "data_version": data_version(),
+        "app_version": app_version(),
+    })

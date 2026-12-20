@@ -142,7 +142,7 @@ def stats() -> dict:
         return {"redis": "unavailable" if settings.enabled else "disabled"}
     result: dict = {"redis": "connected", "data_version": data_version(), "layers": {}}
     try:
-        for layer in ("semantic", "prompt", "tool", "embedding", "guardrails"):
+        for layer in ("semantic", "prompt", "tool", "embedding", "guardrails", "feedback"):
             raw = client.hgetall(key("stats", layer))
             result["layers"][layer] = {k.decode(): int(v) for k, v in raw.items()}
     except redis.RedisError as exc:

@@ -28,6 +28,11 @@ def create_tables() -> None:
 
     print("financial_metrics table created.")
 
+    # User feedback on chat answers (principle 6).
+    from feedback.store import create_feedback_table
+    create_feedback_table(engine)
+    print("chat_feedback table created.")
+
 
 if __name__ == "__main__":
     create_database()
